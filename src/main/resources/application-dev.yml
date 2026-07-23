@@ -14,3 +14,10 @@ logging:
   level:
     root: ${LOG_LEVEL_ROOT:INFO}
     com.gymgirl.backend: DEBUG
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:women-gym-api}
+    secret: ${JWT_SECRET:development-only-secret-change-me-123456}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
