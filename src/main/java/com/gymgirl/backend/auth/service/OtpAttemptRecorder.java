@@ -15,9 +15,7 @@ public class OtpAttemptRecorder {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(UUID challengeId) {
-        otpChallengeRepository.findById(challengeId).ifPresent(challenge -> {
-            challenge.recordFailedAttempt();
-            otpChallengeRepository.save(challenge);
-        });
+        otpChallengeRepository.findById(challengeId)
+                .ifPresent(challenge -> challenge.recordFailedAttempt());
     }
 }

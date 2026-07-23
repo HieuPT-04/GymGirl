@@ -118,7 +118,6 @@ public class AuthService {
                 .orElseThrow(() -> new AppException(ErrorCode.ACCOUNT_NOT_REGISTERED));
         ensureActive(account);
         challenge.consume(now);
-        otpChallengeRepository.save(challenge);
         return createSession(account, request.deviceId(), now);
     }
 
@@ -159,10 +158,13 @@ public class AuthService {
         );
         refreshSessionRepository.save(replacement);
         current.rotateTo(replacement.getId(), now);
-        refreshSessionRepository.save(current);
 
         IssuedAccessToken accessToken = jwtTokenService.issue(account, replacement.getId());
-        return tokenResponse(accessToken, replacementToken.token(), replacement.getExpiresAt());
+        return authMapper.toTokenResponse(
+                accessToken,
+                replacementToken.token(),
+                replacement.getExpiresAt()
+        );
     }
 
     @Transactional
@@ -176,7 +178,6 @@ public class AuthService {
         }
         if (session.getRevokedAt() == null) {
             session.revoke(clock.instant());
-            refreshSessionRepository.save(session);
         }
     }
 
@@ -205,7 +206,11 @@ public class AuthService {
         );
         refreshSessionRepository.save(session);
         IssuedAccessToken accessToken = jwtTokenService.issue(account, session.getId());
-        return tokenResponse(accessToken, refreshToken.token(), session.getExpiresAt());
+        return authMapper.toTokenResponse(
+                accessToken,
+                refreshToken.token(),
+                session.getExpiresAt()
+        );
     }
 
     private UserAccount findActiveAccount(String normalizedPhone) {
@@ -221,11 +226,4 @@ public class AuthService {
         }
     }
 
-    private TokenResponse tokenResponse(
-            IssuedAccessToken accessToken,
-            String refreshToken,
-            Instant refreshExpiresAt
-    ) {
-        return authMapper.toTokenResponse(accessToken, refreshToken, refreshExpiresAt);
-    }
 }
