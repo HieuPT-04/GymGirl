@@ -15,6 +15,34 @@ public enum ErrorCode {
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu không hợp lệ"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Bạn chưa đăng nhập"),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Bạn không có quyền thực hiện"),
+    ACCOUNT_NOT_REGISTERED(
+            HttpStatus.NOT_FOUND,
+            "ACCOUNT_NOT_REGISTERED",
+            "Số điện thoại chưa được đăng ký"
+    ),
+    ACCOUNT_INACTIVE(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Tài khoản không hoạt động"),
+    INVALID_PHONE(HttpStatus.BAD_REQUEST, "INVALID_PHONE", "Số điện thoại không hợp lệ"),
+    OTP_RESEND_TOO_SOON(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "OTP_RESEND_TOO_SOON",
+            "Vui lòng chờ trước khi yêu cầu OTP mới"
+    ),
+    OTP_RATE_LIMITED(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "OTP_RATE_LIMITED",
+            "Đã vượt quá số lần gửi OTP cho phép"
+    ),
+    OTP_INVALID_OR_EXPIRED(
+            HttpStatus.BAD_REQUEST,
+            "OTP_INVALID_OR_EXPIRED",
+            "OTP không đúng hoặc đã hết hạn"
+    ),
+    REFRESH_TOKEN_INVALID(
+            HttpStatus.UNAUTHORIZED,
+            "REFRESH_TOKEN_INVALID",
+            "Refresh token không hợp lệ"
+    ),
+    SESSION_REVOKED(HttpStatus.UNAUTHORIZED, "SESSION_REVOKED", "Phiên đăng nhập đã hết hiệu lực"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Không tìm thấy dữ liệu"),
     INTERNAL_SERVER_ERROR(
             HttpStatus.INTERNAL_SERVER_ERROR,
