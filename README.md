@@ -133,6 +133,12 @@ sót target field.
 - `audit_logs` chỉ được append. Hibernate đánh dấu entity bất biến và
   PostgreSQL trigger chặn `UPDATE`/`DELETE`; không cung cấp API sửa hoặc xóa.
 
+## Continuous Integration
+
+GitHub Actions chạy `./mvnw clean verify` trên mọi pull request và mỗi lần
+push vào `main`. Pipeline dùng Java 17, Maven cache và Docker có sẵn trên
+Ubuntu runner để chạy PostgreSQL Testcontainers, Flyway và security test.
+
 ## Quy tắc triển khai
 
 - Làm theo thứ tự trong [Task.md](Task.md).
