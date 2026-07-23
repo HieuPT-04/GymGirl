@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.common.api.RequestIdSupport;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.observability.RequestLogContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,6 +47,7 @@ public class RestSecurityExceptionHandler
             HttpServletRequest request,
             ErrorCode errorCode
     ) throws IOException {
+        RequestLogContext.setErrorCode(request, errorCode);
         response.setStatus(errorCode.getStatus().value());
         response.setCharacterEncoding("UTF-8");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

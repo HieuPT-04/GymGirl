@@ -79,6 +79,11 @@ Project chia theo feature để mỗi nghiệp vụ nằm tập trung một ch�
 
 ```text
 com.gymgirl.backend
+├── audit
+│   ├── entity
+│   ├── model
+│   ├── repository
+│   └── service
 ├── auth
 │   ├── controller
 │   ├── dto/request
@@ -99,6 +104,7 @@ com.gymgirl.backend
 │   └── util
 ├── config
 ├── exception
+├── observability
 └── security
 ```
 
@@ -117,6 +123,15 @@ sót target field.
   tự sinh UUID.
 - Tham số `size` của API phân trang được giới hạn tối đa 100.
 - Tiền VND dùng `long`; số đo cơ thể dùng `BigDecimal`.
+
+## Logging và Audit
+
+- Mỗi request nhận hoặc tự sinh `X-Request-ID`; access log có requestId,
+  method, path, status, duration và errorCode.
+- Không log request body. Dữ liệu audit tự che OTP, token, số điện thoại,
+  ghi chú sức khỏe và mã tham chiếu thanh toán.
+- `audit_logs` chỉ được append. Hibernate đánh dấu entity bất biến và
+  PostgreSQL trigger chặn `UPDATE`/`DELETE`; không cung cấp API sửa hoặc xóa.
 
 ## Quy tắc triển khai
 
