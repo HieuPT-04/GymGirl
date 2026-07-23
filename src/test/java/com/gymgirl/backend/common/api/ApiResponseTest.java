@@ -1,4 +1,4 @@
-package com.gymgirl.backend.common;
+package com.gymgirl.backend.common.api;
 
 import com.gymgirl.backend.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
@@ -28,5 +28,7 @@ class ApiResponseTest {
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getCode()).isEqualTo("RESOURCE_NOT_FOUND");
         assertThat(response.getPath()).isEqualTo("/api/customers/123");
+        assertThat(response.getTimestamp()).isNotNull();
+        assertThat(response.getRequestId()).isNotBlank();
     }
 }

@@ -1,7 +1,8 @@
 package com.gymgirl.backend.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.gymgirl.backend.common.ApiResponse;
+import com.gymgirl.backend.common.api.ApiResponse;
+import com.gymgirl.backend.common.api.RequestIdSupport;
 import com.gymgirl.backend.exception.ErrorCode;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,9 +49,17 @@ public class RestSecurityExceptionHandler
         response.setStatus(errorCode.getStatus().value());
         response.setCharacterEncoding("UTF-8");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        String requestId = RequestIdSupport.resolve(request);
+        response.setHeader(RequestIdSupport.HEADER_NAME, requestId);
         objectMapper.writeValue(
                 response.getOutputStream(),
-                ApiResponse.error(errorCode, request.getRequestURI())
+                ApiResponse.error(
+                        errorCode,
+                        errorCode.getMessage(),
+                        request.getRequestURI(),
+                        null,
+                        requestId
+                )
         );
     }
 }

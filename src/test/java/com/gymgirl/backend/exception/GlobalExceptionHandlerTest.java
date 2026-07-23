@@ -1,6 +1,6 @@
 package com.gymgirl.backend.exception;
 
-import com.gymgirl.backend.common.ApiResponse;
+import com.gymgirl.backend.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +27,8 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getCode()).isEqualTo("RESOURCE_NOT_FOUND");
         assertThat(response.getBody().getMessage()).isEqualTo("Không tìm thấy khách hàng");
+        assertThat(response.getBody().getTimestamp()).isNotNull();
+        assertThat(response.getBody().getRequestId()).isNotBlank();
     }
 
     @Test
@@ -41,5 +43,6 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(500);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getMessage()).isEqualTo("Hệ thống đang gặp sự cố");
+        assertThat(response.getBody().getRequestId()).isNotBlank();
     }
 }

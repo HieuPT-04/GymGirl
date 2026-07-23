@@ -18,7 +18,7 @@ import com.gymgirl.backend.auth.security.JwtTokenService.IssuedAccessToken;
 import com.gymgirl.backend.auth.security.OtpCodeProvider;
 import com.gymgirl.backend.auth.security.RefreshTokenCodec;
 import com.gymgirl.backend.auth.security.RefreshTokenCodec.RefreshTokenMaterial;
-import com.gymgirl.backend.common.PhoneNormalizer;
+import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.config.properties.JwtProperties;
 import com.gymgirl.backend.config.properties.OtpProperties;
 import com.gymgirl.backend.exception.AppException;

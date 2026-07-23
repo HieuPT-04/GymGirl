@@ -1,8 +1,10 @@
-package com.gymgirl.backend.common;
+package com.gymgirl.backend.common.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.gymgirl.backend.exception.ErrorCode;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -21,7 +23,9 @@ public class ApiResponse<T> {
     String message;
     T data;
     String path;
-    List<FieldErrorDetail> errors;
+    List<FieldErrorDetail> fieldErrors;
+    Instant timestamp;
+    String requestId;
 
     public static <T> ApiResponse<T> success(T data) {
         return success("Thành công", data);
@@ -35,6 +39,8 @@ public class ApiResponse<T> {
                 message,
                 data,
                 null,
+                null,
+                null,
                 null
         );
     }
@@ -47,12 +53,14 @@ public class ApiResponse<T> {
                 message,
                 data,
                 null,
+                null,
+                null,
                 null
         );
     }
 
     public static <T> ApiResponse<T> error(ErrorCode errorCode, String path) {
-        return error(errorCode, errorCode.getMessage(), path, null);
+        return error(errorCode, errorCode.getMessage(), path, null, UUID.randomUUID().toString());
     }
 
     public static <T> ApiResponse<T> error(
@@ -60,22 +68,29 @@ public class ApiResponse<T> {
             String message,
             String path
     ) {
-        return error(errorCode, message, path, null);
+        return error(errorCode, message, path, null, UUID.randomUUID().toString());
     }
 
     public static <T> ApiResponse<T> error(
             ErrorCode errorCode,
             String path,
-            List<FieldErrorDetail> errors
+            List<FieldErrorDetail> fieldErrors
     ) {
-        return error(errorCode, errorCode.getMessage(), path, errors);
+        return error(
+                errorCode,
+                errorCode.getMessage(),
+                path,
+                fieldErrors,
+                UUID.randomUUID().toString()
+        );
     }
 
-    private static <T> ApiResponse<T> error(
+    public static <T> ApiResponse<T> error(
             ErrorCode errorCode,
             String message,
             String path,
-            List<FieldErrorDetail> errors
+            List<FieldErrorDetail> fieldErrors,
+            String requestId
     ) {
         return new ApiResponse<>(
                 false,
@@ -84,7 +99,9 @@ public class ApiResponse<T> {
                 message,
                 null,
                 path,
-                errors
+                fieldErrors,
+                Instant.now(),
+                requestId
         );
     }
 }

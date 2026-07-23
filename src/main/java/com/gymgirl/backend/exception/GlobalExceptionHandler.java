@@ -1,12 +1,14 @@
 package com.gymgirl.backend.exception;
 
-import com.gymgirl.backend.common.ApiResponse;
-import com.gymgirl.backend.common.FieldErrorDetail;
+import com.gymgirl.backend.common.api.ApiResponse;
+import com.gymgirl.backend.common.api.FieldErrorDetail;
+import com.gymgirl.backend.common.api.RequestIdSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,7 +25,9 @@ public class GlobalExceptionHandler {
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 exception.getMessage(),
-                request.getRequestURI()
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
         );
         return ResponseEntity.status(errorCode.getStatus()).body(response);
     }
@@ -41,8 +45,10 @@ public class GlobalExceptionHandler {
 
         ApiResponse<Void> response = ApiResponse.error(
                 ErrorCode.VALIDATION_ERROR,
+                ErrorCode.VALIDATION_ERROR.getMessage(),
                 request.getRequestURI(),
-                errors
+                errors,
+                RequestIdSupport.resolve(request)
         );
         return ResponseEntity.badRequest().body(response);
     }
@@ -62,8 +68,10 @@ public class GlobalExceptionHandler {
 
         ApiResponse<Void> response = ApiResponse.error(
                 ErrorCode.VALIDATION_ERROR,
+                ErrorCode.VALIDATION_ERROR.getMessage(),
                 request.getRequestURI(),
-                errors
+                errors,
+                RequestIdSupport.resolve(request)
         );
         return ResponseEntity.badRequest().body(response);
     }
@@ -75,9 +83,28 @@ public class GlobalExceptionHandler {
     ) {
         ApiResponse<Void> response = ApiResponse.error(
                 ErrorCode.INVALID_REQUEST,
-                request.getRequestURI()
+                ErrorCode.INVALID_REQUEST.getMessage(),
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
         );
         return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ApiResponse<Void>> handleAccessDenied(
+            AccessDeniedException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.ACCESS_DENIED;
+        ApiResponse<Void> response = ApiResponse.error(
+                errorCode,
+                errorCode.getMessage(),
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
+        );
+        return ResponseEntity.status(errorCode.getStatus()).body(response);
     }
 
     @ExceptionHandler(Exception.class)
@@ -86,7 +113,13 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
-        ApiResponse<Void> response = ApiResponse.error(errorCode, request.getRequestURI());
+        ApiResponse<Void> response = ApiResponse.error(
+                errorCode,
+                errorCode.getMessage(),
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
+        );
         return ResponseEntity.status(errorCode.getStatus()).body(response);
     }
 }
