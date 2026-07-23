@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/women_gym}
+    username: ${DB_USERNAME:women_gym}
+    password: ${DB_PASSWORD:root}
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.gymgirl.backend: DEBUG

@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: gym-girl-be
+  profiles:
+    default: dev
+  jackson:
+    time-zone: UTC
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+app:
+  timezone: ${APP_TIMEZONE:Asia/Ho_Chi_Minh}
+  booking:
+    lock-minutes: ${BOOKING_LOCK_MINUTES:60}
+  reminder:
+    before-minutes: ${REMINDER_BEFORE_MINUTES:120}
