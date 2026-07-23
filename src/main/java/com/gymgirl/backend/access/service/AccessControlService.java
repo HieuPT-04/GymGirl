@@ -1,7 +1,7 @@
 package com.gymgirl.backend.access.service;
 
-import com.gymgirl.backend.access.PermissionCode;
-import com.gymgirl.backend.access.RoleCode;
+import com.gymgirl.backend.access.model.PermissionCode;
+import com.gymgirl.backend.access.model.RoleCode;
 import com.gymgirl.backend.access.repository.AdminBranchAccessRepository;
 import com.gymgirl.backend.access.repository.AdminPermissionRepository;
 import com.gymgirl.backend.auth.repository.UserAccountRepository;

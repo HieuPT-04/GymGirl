@@ -1,4 +1,4 @@
-package com.gymgirl.backend.access;
+package com.gymgirl.backend.access.model;
 
 public enum PermissionCode {
     MANAGE_BRANCHES,
