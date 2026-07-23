@@ -30,6 +30,18 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
+## Dữ liệu seed môi trường dev
+
+Khi chạy profile `dev`, Flyway tạo:
+
+- Chi nhánh mặc định: `DEFAULT`
+- Role: `USER`, `PT`, `ADMIN`
+- Permission Admin: `MANAGE_BRANCHES`, `MANAGE_ADMINS`, `VIEW_ALL_BRANCHES`
+- Số điện thoại Admin dev: `0900000000`
+
+Seed dev được đặt riêng trong `db/dev-migration` và không chạy với profile
+`prod`.
+
 ## Quy tắc triển khai
 
 - Làm theo thứ tự trong [Task.md](Task.md).

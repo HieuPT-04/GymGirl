@@ -3,6 +3,10 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/women_gym}
     username: ${DB_USERNAME:women_gym}
     password: ${DB_PASSWORD:root}
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/dev-migration
   jpa:
     show-sql: false
 

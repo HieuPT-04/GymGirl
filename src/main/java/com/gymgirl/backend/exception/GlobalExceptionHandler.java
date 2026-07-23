@@ -1,0 +1,92 @@
+package com.gymgirl.backend.exception;
+
+import com.gymgirl.backend.common.ApiResponse;
+import com.gymgirl.backend.common.FieldErrorDetail;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(AppException.class)
+    ResponseEntity<ApiResponse<Void>> handleAppException(
+            AppException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = exception.getErrorCode();
+        ApiResponse<Void> response = ApiResponse.error(
+                errorCode,
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(errorCode.getStatus()).body(response);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ApiResponse<Void>> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception,
+            HttpServletRequest request
+    ) {
+        List<FieldErrorDetail> errors = exception.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(error -> new FieldErrorDetail(error.getField(), error.getDefaultMessage()))
+                .toList();
+
+        ApiResponse<Void> response = ApiResponse.error(
+                ErrorCode.VALIDATION_ERROR,
+                request.getRequestURI(),
+                errors
+        );
+        return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ApiResponse<Void>> handleConstraintViolation(
+            ConstraintViolationException exception,
+            HttpServletRequest request
+    ) {
+        List<FieldErrorDetail> errors = exception.getConstraintViolations()
+                .stream()
+                .map(violation -> new FieldErrorDetail(
+                        violation.getPropertyPath().toString(),
+                        violation.getMessage()
+                ))
+                .toList();
+
+        ApiResponse<Void> response = ApiResponse.error(
+                ErrorCode.VALIDATION_ERROR,
+                request.getRequestURI(),
+                errors
+        );
+        return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ApiResponse<Void>> handleUnreadableMessage(
+            HttpMessageNotReadableException exception,
+            HttpServletRequest request
+    ) {
+        ApiResponse<Void> response = ApiResponse.error(
+                ErrorCode.INVALID_REQUEST,
+                request.getRequestURI()
+        );
+        return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ApiResponse<Void>> handleUnexpectedException(
+            Exception exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
+        ApiResponse<Void> response = ApiResponse.error(errorCode, request.getRequestURI());
+        return ResponseEntity.status(errorCode.getStatus()).body(response);
+    }
+}
