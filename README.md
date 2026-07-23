@@ -62,6 +62,17 @@ Access token có thời hạn mặc định 20 phút. Refresh token có thời h
 mới. FE phải thay cả access token và refresh token bằng cặp mới sau khi gọi
 `/auth/refresh`.
 
+## Phân quyền và phạm vi chi nhánh
+
+- Role hệ thống chỉ gồm `USER`, `PT`, `ADMIN`.
+- Permission Admin gồm `MANAGE_BRANCHES`, `MANAGE_ADMINS`,
+  `VIEW_ALL_BRANCHES`.
+- JWT chỉ mang role. Permission và quyền truy cập chi nhánh luôn được kiểm tra
+  lại từ database.
+- Service nghiệp vụ phải dùng actor lấy từ JWT để kiểm tra self-scope,
+  PT được phân và branch scope; không tin `userId`, role hoặc `branchId` do
+  client gửi.
+
 ## Quy tắc triển khai
 
 - Làm theo thứ tự trong [Task.md](Task.md).
