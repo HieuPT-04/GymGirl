@@ -103,6 +103,15 @@ com.gymgirl.backend
 │   ├── mapper
 │   └── util
 ├── config
+├── customer
+│   ├── controller
+│   ├── dto/request
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 ├── exception
 ├── observability
 └── security
@@ -123,6 +132,23 @@ sót target field.
   tự sinh UUID.
 - Tham số `size` của API phân trang được giới hạn tối đa 100.
 - Tiền VND dùng `long`; số đo cơ thể dùng `BigDecimal`.
+
+## Quản lý khách hàng
+
+Admin tạo Customer cùng UserAccount role `USER` bằng số điện thoại. Backend
+chuẩn hóa phone, kiểm tra unique và không nhận role, userId hoặc trạng thái từ
+request tạo mới. Vì phòng gym chỉ phục vụ nữ, hồ sơ không yêu cầu field giới
+tính.
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `POST` | `/customers` | Admin tạo khách và health profile |
+| `GET` | `/customers?branchId=...` | Tìm theo tên/phone, trạng thái và phân trang |
+| `GET` | `/customers/{id}` | Xem chi tiết khách |
+| `PATCH` | `/customers/{id}` | Cập nhật hồ sơ, phone hoặc trạng thái |
+
+Không có API xóa cứng. Khi chuyển Customer sang `INACTIVE`, UserAccount cũng
+bị vô hiệu hóa và không thể đăng nhập OTP.
 
 ## Logging và Audit
 

@@ -27,6 +27,11 @@ public enum ErrorCode {
     ),
     ACCOUNT_INACTIVE(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Tài khoản không hoạt động"),
     INVALID_PHONE(HttpStatus.BAD_REQUEST, "INVALID_PHONE", "Số điện thoại không hợp lệ"),
+    PHONE_ALREADY_REGISTERED(
+            HttpStatus.CONFLICT,
+            "PHONE_ALREADY_REGISTERED",
+            "Số điện thoại đã được đăng ký"
+    ),
 
     // OTP errors
     OTP_RESEND_TOO_SOON(

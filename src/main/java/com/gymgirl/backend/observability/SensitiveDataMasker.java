@@ -44,7 +44,8 @@ public class SensitiveDataMasker {
                 || normalizedName.contains("token")
                 || normalizedName.contains("phone")
                 || normalizedName.contains("healthnote")
-                || normalizedName.contains("medicalnote")
+                || normalizedName.contains("medical")
+                || normalizedName.contains("injury")
                 || normalizedName.contains("paymentreference")
                 || normalizedName.equals("authorization");
     }

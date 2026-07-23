@@ -42,7 +42,22 @@ public class UserAccount {
     )
     Set<Role> roles = new HashSet<>();
 
+    public UserAccount(UUID id, String normalizedPhone, Role role) {
+        this.id = id;
+        this.normalizedPhone = normalizedPhone;
+        this.status = "ACTIVE";
+        this.roles.add(role);
+    }
+
     public boolean isActive() {
         return "ACTIVE".equals(status);
+    }
+
+    public void changePhone(String normalizedPhone) {
+        this.normalizedPhone = normalizedPhone;
+    }
+
+    public void changeActiveStatus(boolean active) {
+        status = active ? "ACTIVE" : "INACTIVE";
     }
 }

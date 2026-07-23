@@ -9,5 +9,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
 
     Optional<UserAccount> findByNormalizedPhone(String normalizedPhone);
 
+    boolean existsByNormalizedPhone(String normalizedPhone);
+
     boolean existsByIdAndRolesCode(UUID id, String roleCode);
 }
