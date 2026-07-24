@@ -2,6 +2,7 @@ package com.gymgirl.backend.schedule.service;
 
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.schedule.dto.response.ScheduleWeekResponse;
+import com.gymgirl.backend.schedule.dto.response.CurrentNextScheduleWeeksResponse;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
 import com.gymgirl.backend.schedule.mapper.ScheduleWeekMapper;
 import com.gymgirl.backend.schedule.model.ScheduleWeekStatus;
@@ -36,6 +37,15 @@ public class ScheduleWeekService {
                 synchronize(branchId, currentWeek, now),
                 synchronize(branchId, currentWeek.plusWeeks(1), now)
         ).stream().map(mapper::toResponse).toList();
+    }
+
+    @Transactional
+    public CurrentNextScheduleWeeksResponse currentPair(
+            UUID actorId,
+            UUID branchId
+    ) {
+        List<ScheduleWeekResponse> weeks = currentAndNext(actorId, branchId);
+        return new CurrentNextScheduleWeeksResponse(weeks.get(0), weeks.get(1));
     }
 
     @Transactional

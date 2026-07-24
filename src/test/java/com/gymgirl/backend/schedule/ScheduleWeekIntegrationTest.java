@@ -61,6 +61,17 @@ class ScheduleWeekIntegrationTest {
                 .isEqualTo(secondData.get(0).path("id").asText());
         assertThat(firstData.get(1).path("id").asText())
                 .isEqualTo(secondData.get(1).path("id").asText());
+
+        mockMvc.perform(get("/schedule-weeks/current")
+                        .with(jwt().jwt(token -> token.subject(
+                                OWNER_ADMIN_ID.toString()
+                        )))
+                        .param("branchId", DEFAULT_BRANCH_ID.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.current.id")
+                        .value(firstData.get(0).path("id").asText()))
+                .andExpect(jsonPath("$.data.next.id")
+                        .value(firstData.get(1).path("id").asText()));
     }
 
     private MvcResult getScheduleWeeks() throws Exception {

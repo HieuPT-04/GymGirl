@@ -2,6 +2,7 @@ package com.gymgirl.backend.schedule.controller;
 
 import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.schedule.dto.response.ScheduleWeekResponse;
+import com.gymgirl.backend.schedule.dto.response.CurrentNextScheduleWeeksResponse;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +28,19 @@ public class ScheduleWeekController {
     ) {
         return ApiResponse.success(
                 scheduleWeekService.currentAndNext(
+                        UUID.fromString(jwt.getSubject()),
+                        branchId
+                )
+        );
+    }
+
+    @GetMapping("/current")
+    public ApiResponse<CurrentNextScheduleWeeksResponse> currentPair(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam UUID branchId
+    ) {
+        return ApiResponse.success(
+                scheduleWeekService.currentPair(
                         UUID.fromString(jwt.getSubject()),
                         branchId
                 )

@@ -292,6 +292,7 @@ thái theo thời gian; chạy lại không tạo bản ghi trùng.
 | Method | Endpoint | Mục đích |
 | --- | --- | --- |
 | `GET` | `/schedule-weeks?branchId=...` | Admin xem tuần hiện tại và tuần sau |
+| `GET` | `/schedule-weeks/current?branchId=...` | Contract `{current,next}` ổn định cho client |
 
 ## Đăng ký ca tập
 
