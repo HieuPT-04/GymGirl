@@ -33,6 +33,10 @@ curl http://localhost:8080/actuator/health
 Không có profile mặc định. Mỗi môi trường phải chọn profile rõ ràng; production
 chạy với `SPRING_PROFILES_ACTIVE=prod`.
 
+Trong IntelliJ, chọn Run Configuration `Gym Girl Be (local)`. Cấu hình này tự
+bật profile `dev`; PostgreSQL local dùng các giá trị trong `.env` và cổng
+`5433` để không xung đột với PostgreSQL khác trên máy.
+
 ## Dữ liệu hệ thống và seed môi trường dev
 
 Flyway luôn tạo ba role `USER`, `PT`, `ADMIN` và các permission nền tảng ở mọi
