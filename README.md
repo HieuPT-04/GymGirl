@@ -285,9 +285,9 @@ theo `Asia/Ho_Chi_Minh`.
 | `COMPLETED` | Tuần tập đã kết thúc |
 
 `PLANNED` dùng cho tuần chưa tới cửa sổ PT gửi lịch. Trạng thái `PUBLISHED`
-không được job tự tạo vì bước publish còn phải kiểm tra đủ lớp và PT ở T13.
-Job chỉ tạo tuần hiện tại/tuần sau và đồng bộ các chuyển trạng thái theo thời
-gian; chạy lại không tạo bản ghi trùng.
+chỉ được tạo bởi thao tác publish sau khi backend kiểm tra số lớp, sức chứa,
+booking và PT. Job chỉ tạo tuần hiện tại/tuần sau và đồng bộ các chuyển trạng
+thái theo thời gian; chạy lại không tạo bản ghi trùng.
 
 | Method | Endpoint | Mục đích |
 | --- | --- | --- |
@@ -305,6 +305,23 @@ Admin gọi
 theo giờ và loại gói. Mỗi nhóm trả số khách, số lớp, số chỗ dự kiến và số PT
 cần; số PT khả dụng/thiếu được tính chung cho toàn khung giờ để một PT không
 bị đếm cho nhiều loại lớp cùng lúc.
+
+## Xếp lớp và công bố lịch
+
+Từ 18:00 đến 22:00 Chủ nhật, Admin mở đúng số lớp do báo cáo nhu cầu yêu cầu,
+gán một PT khả dụng cho mỗi lớp và công bố lịch. Backend chặn một PT ở hai lớp
+cùng giờ. Khi publish, booking được tự chia vào lớp cùng giờ, cùng loại gói và
+đúng sức chứa; không có quan hệ PT cố định theo khách.
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `POST` | `/schedule-weeks/{id}/sessions` | Mở đúng số lớp cho một nhóm nhu cầu |
+| `PUT` | `/class-sessions/{id}/coach` | Gán hoặc đổi PT của lớp nháp |
+| `POST` | `/schedule-weeks/{id}/publish` | Kiểm tra, chia booking và công bố lịch |
+
+Publish bắt buộc `Idempotency-Key` tối đa 100 ký tự. Hai request đồng thời
+cùng key chỉ công bố một lần. Sự kiện `SCHEDULE_PUBLISHED` được ghi vào
+`outbox_events` trong cùng transaction để worker thông báo xử lý sau.
 
 ## Logging và Audit
 

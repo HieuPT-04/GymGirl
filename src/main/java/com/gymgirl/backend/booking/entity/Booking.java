@@ -49,6 +49,9 @@ public class Booking {
     @Column(name = "ends_at", nullable = false)
     Instant endsAt;
 
+    @Column(name = "class_session_id")
+    UUID classSessionId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     BookingStatus status;
@@ -80,6 +83,12 @@ public class Booking {
         this.endsAt = startsAt.plusSeconds(3600);
         this.status = BookingStatus.REGISTERED;
         this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public void assignTo(UUID classSessionId, Instant now) {
+        this.classSessionId = classSessionId;
+        this.status = BookingStatus.ASSIGNED;
         this.updatedAt = now;
     }
 }

@@ -47,4 +47,34 @@ public interface CoachRepository extends JpaRepository<Coach, UUID> {
             @Param("startsAt") Instant startsAt,
             @Param("endsAt") Instant endsAt
     );
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM coaches coach
+                WHERE coach.id = :coachId
+                  AND coach.branch_id = :branchId
+                  AND coach.status = 'ACTIVE'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM coach_availabilities availability
+                      WHERE availability.coach_id = coach.id
+                        AND availability.starts_at <= :startsAt
+                        AND availability.ends_at >= :endsAt
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM coach_leaves coach_leave
+                      WHERE coach_leave.coach_id = coach.id
+                        AND coach_leave.starts_at < :endsAt
+                        AND coach_leave.ends_at > :startsAt
+                  )
+            )
+            """, nativeQuery = true)
+    boolean isAvailableForSlot(
+            @Param("coachId") UUID coachId,
+            @Param("branchId") UUID branchId,
+            @Param("startsAt") Instant startsAt,
+            @Param("endsAt") Instant endsAt
+    );
 }

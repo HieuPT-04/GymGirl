@@ -52,4 +52,10 @@ public class ScheduleWeek {
             updatedAt = now;
         }
     }
+
+    public void publish(Instant now) {
+        status = ScheduleWeekStatus.PUBLISHED;
+        publishedAt = now;
+        updatedAt = now;
+    }
 }
