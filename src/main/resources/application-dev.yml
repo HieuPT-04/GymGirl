@@ -2,9 +2,9 @@ spring:
   config:
     import: "optional:file:.env[.properties]"
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/women_gym}
-    username: ${DB_USERNAME:women_gym}
-    password: ${DB_PASSWORD:change-me}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   flyway:
     locations:
       - classpath:db/migration
@@ -14,12 +14,12 @@ spring:
 
 logging:
   level:
-    root: ${LOG_LEVEL_ROOT:INFO}
-    com.gymgirl.backend: DEBUG
+    root: ${LOG_LEVEL_ROOT}
+    com.gymgirl.backend: ${LOG_LEVEL_APP}
 
 app:
   jwt:
-    issuer: ${JWT_ISSUER:women-gym-api}
-    secret: ${JWT_SECRET:development-only-secret-change-me-123456}
+    issuer: ${JWT_ISSUER}
+    secret: ${JWT_SECRET}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}

@@ -36,6 +36,10 @@ Trong IntelliJ, chọn Run Configuration `Gym Girl Be (local)`. Cấu hình này
 bật profile `dev`; PostgreSQL local dùng các giá trị trong `.env` và cổng
 `5433` để không xung đột với PostgreSQL khác trên máy.
 
+`.env` là nguồn cấu hình local duy nhất cho database, JWT, OTP, booking,
+timezone, CORS và logging. File này bị Git ignore và không được đưa lên
+repository.
+
 ## Dữ liệu hệ thống và seed môi trường dev
 
 Flyway luôn tạo ba role `USER`, `PT`, `ADMIN` và các permission nền tảng ở mọi

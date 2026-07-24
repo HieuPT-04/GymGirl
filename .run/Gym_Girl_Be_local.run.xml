@@ -1,9 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Gym Girl Be (local)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
     <envs>
-      <env name="DB_PASSWORD" value="change-me" />
-      <env name="DB_URL" value="jdbc:postgresql://localhost:5433/women_gym" />
-      <env name="DB_USERNAME" value="women_gym" />
       <env name="SPRING_PROFILES_ACTIVE" value="dev" />
     </envs>
     <module name="gym-girl-be" />
