@@ -125,6 +125,73 @@ class CustomerPackageIntegrationTest {
         )).isZero();
     }
 
+    @Test
+    void repurchasesAfterCompletionWithoutChangingPackageHistory()
+            throws Exception {
+        UUID customerId = createCustomer("0911000004");
+        UUID completedPackageId = UUID.fromString(response(
+                createPackage(customerId, "package-old-004", 2_600_000)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+        ).path("data").path("id").asText());
+        jdbcTemplate.update(
+                """
+                UPDATE customer_packages
+                SET completed_sessions = total_sessions,
+                    status = 'COMPLETED'
+                WHERE id = ?
+                """,
+                completedPackageId
+        );
+
+        String repurchaseKey = "package-repurchase-004";
+        MvcResult repurchase = createPackage(
+                customerId,
+                repurchaseKey,
+                2_600_000
+        ).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.completedSessions").value(0))
+                .andExpect(jsonPath("$.data.remainingSessions").value(12))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andReturn();
+        UUID repurchasedPackageId = UUID.fromString(
+                response(repurchase).path("data").path("id").asText()
+        );
+        UUID repeatedId = UUID.fromString(response(
+                createPackage(customerId, repurchaseKey, 2_600_000)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+        ).path("data").path("id").asText());
+
+        assertThat(repeatedId).isEqualTo(repurchasedPackageId);
+        assertThat(repurchasedPackageId).isNotEqualTo(completedPackageId);
+        assertThat(countByCustomer("customer_packages", customerId)).isEqualTo(2);
+        assertThat(countByPackage("payments", completedPackageId)).isEqualTo(1);
+        assertThat(countByPackage("payments", repurchasedPackageId)).isEqualTo(1);
+        assertThat(countByPackage(
+                "package_measurements",
+                repurchasedPackageId
+        )).isEqualTo(1);
+        assertThat(countByPackage(
+                "training_goals",
+                repurchasedPackageId
+        )).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM customer_packages WHERE id = ?",
+                String.class,
+                completedPackageId
+        )).isEqualTo("COMPLETED");
+
+        mockMvc.perform(get("/customers/{id}/packages", customerId)
+                        .with(adminJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].id")
+                        .value(repurchasedPackageId.toString()))
+                .andExpect(jsonPath("$.data[1].id")
+                        .value(completedPackageId.toString()));
+    }
+
     private org.springframework.test.web.servlet.ResultActions createPackage(
             UUID customerId,
             String idempotencyKey,
