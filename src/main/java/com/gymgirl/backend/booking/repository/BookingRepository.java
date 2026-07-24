@@ -21,6 +21,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     List<Booking> findAllByCustomerIdOrderByStartsAtDesc(UUID customerId);
 
+    List<Booking> findAllByCustomerIdAndScheduleWeekIdOrderByStartsAtAsc(
+            UUID customerId,
+            UUID scheduleWeekId
+    );
+
     List<Booking> findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusOrderByCreatedAtAsc(
             UUID scheduleWeekId,
             Instant startsAt,

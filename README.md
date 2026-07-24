@@ -323,6 +323,18 @@ Publish bắt buộc `Idempotency-Key` tối đa 100 ký tự. Hai request đồ
 cùng key chỉ công bố một lần. Sự kiện `SCHEDULE_PUBLISHED` được ghi vào
 `outbox_events` trong cùng transaction để worker thông báo xử lý sau.
 
+## Lịch tuần trên Mobile USER
+
+USER gọi `GET /me/schedule?week=current|next`. Backend tự lấy gói `ACTIVE`,
+chi nhánh và loại gói của tài khoản; client không truyền các ID này nên không
+thể xem nhầm lịch của khách hoặc loại gói khác.
+
+Trước publish, API trả đủ các ca 07:00–22:00 của bảy ngày cùng trạng thái
+`BOOKING_OPEN`, `REGISTERED`, `NOT_OPEN` hoặc `LOCKED`. Sau publish chỉ trả
+các khung giờ đã mở cho đúng loại gói, kèm `remainingCapacity` và trạng thái
+`AVAILABLE`/`FULL`. Ca cách giờ hiện tại dưới 60 phút luôn có
+`registrationLocked=true`.
+
 ## Logging và Audit
 
 - Mỗi request nhận hoặc tự sinh `X-Request-ID`; access log có requestId,

@@ -82,6 +82,15 @@ public class ScheduleWeekService {
                 == ScheduleWeekStatus.PT_AVAILABILITY_OPEN;
     }
 
+    @Transactional
+    public ScheduleWeek resolveWeek(
+            UUID branchId,
+            LocalDate weekStart,
+            Instant now
+    ) {
+        return synchronize(branchId, weekStart, now);
+    }
+
     @Scheduled(
             fixedDelayString = "${app.scheduler.schedule-week-refresh-ms:900000}",
             initialDelayString = "${app.scheduler.schedule-week-initial-delay-ms:60000}"

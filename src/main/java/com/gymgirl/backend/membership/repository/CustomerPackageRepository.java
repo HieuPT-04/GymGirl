@@ -39,4 +39,9 @@ public interface CustomerPackageRepository
             @Param("customerId") UUID customerId,
             @Param("status") CustomerPackageStatus status
     );
+
+    Optional<CustomerPackage> findByCustomerIdAndStatus(
+            UUID customerId,
+            CustomerPackageStatus status
+    );
 }
