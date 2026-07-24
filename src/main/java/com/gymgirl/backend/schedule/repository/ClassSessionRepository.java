@@ -23,6 +23,12 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
             UUID scheduleWeekId
     );
 
+    List<ClassSession> findAllByStatusInAndStartsAtGreaterThanEqualAndStartsAtLessThan(
+            Collection<ClassSessionStatus> statuses,
+            Instant startsAt,
+            Instant endsAt
+    );
+
     List<ClassSession>
             findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndCapacityOrderByCreatedAtAsc(
                     UUID scheduleWeekId,

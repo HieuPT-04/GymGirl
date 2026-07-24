@@ -69,6 +69,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     List<Booking> findAllByClassSessionIdOrderByCreatedAtAsc(UUID classSessionId);
 
+    List<Booking> findAllByClassSessionIdAndStatus(
+            UUID classSessionId,
+            BookingStatus status
+    );
+
     @Query(value = """
             SELECT
                 starts_at AS startsAt,

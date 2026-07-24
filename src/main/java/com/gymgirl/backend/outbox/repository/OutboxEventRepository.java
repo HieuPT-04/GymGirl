@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 
+    boolean existsByEventKey(String eventKey);
+
     @Query(value = """
             SELECT *
             FROM outbox_events
