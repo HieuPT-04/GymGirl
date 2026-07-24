@@ -1,5 +1,7 @@
 package com.gymgirl.backend.common.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 
@@ -8,13 +10,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApiResponseTest {
 
     @Test
-    void createsSuccessfulResponse() {
+    void serializesSuccessfulResponseWithOnlySuccessMessageAndData()
+            throws Exception {
         ApiResponse<String> response = ApiResponse.success("payload");
+        JsonNode json = new ObjectMapper().valueToTree(response);
 
         assertThat(response.isSuccess()).isTrue();
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getCode()).isEqualTo("SUCCESS");
         assertThat(response.getData()).isEqualTo("payload");
+        assertThat(json.properties())
+                .extracting(java.util.Map.Entry::getKey)
+                .containsExactly("success", "message", "data");
+        assertThat(json.path("message").asText()).isEqualTo("Thành công");
     }
 
     @Test

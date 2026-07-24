@@ -157,6 +157,8 @@ sót target field.
 ## Quy ước API
 
 - API chỉ nhận request DTO và trả response DTO; không expose JPA Entity.
+- Success response chỉ gồm `success`, `message`, `data`; HTTP status không lặp
+  lại trong body và không trả `code=SUCCESS`.
 - Error response dùng chung các trường `timestamp`, `status`, `code`,
   `message`, `path`, `requestId` và `fieldErrors` khi validation thất bại.
 - Client có thể gửi `X-Request-ID`; nếu thiếu hoặc dài quá 100 ký tự, backend
