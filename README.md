@@ -296,6 +296,12 @@ và loại gói ACTIVE. Ca dài một giờ, bắt đầu đúng giờ từ 07:0
 chỉ nhận khi tuần ở `CUSTOMER_BOOKING_OPEN`. `GET /me/bookings` chỉ trả lịch
 của tài khoản hiện tại.
 
+Admin gọi
+`GET /booking-demands?branchId=...&scheduleWeekId=...` để xem nhu cầu tách
+theo giờ và loại gói. Mỗi nhóm trả số khách, số lớp, số chỗ dự kiến và số PT
+cần; số PT khả dụng/thiếu được tính chung cho toàn khung giờ để một PT không
+bị đếm cho nhiều loại lớp cùng lúc.
+
 ## Logging và Audit
 
 - Mỗi request nhận hoặc tự sinh `X-Request-ID`; access log có requestId,

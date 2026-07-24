@@ -7,6 +7,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
@@ -18,4 +20,22 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     );
 
     List<Booking> findAllByCustomerIdOrderByStartsAtDesc(UUID customerId);
+
+    @Query(value = """
+            SELECT
+                starts_at AS startsAt,
+                plan_code AS planCode,
+                plan_capacity AS planCapacity,
+                COUNT(*) AS bookingCount
+            FROM bookings
+            WHERE schedule_week_id = :scheduleWeekId
+              AND branch_id = :branchId
+              AND status IN ('REGISTERED', 'ASSIGNED')
+            GROUP BY starts_at, plan_code, plan_capacity
+            ORDER BY starts_at, plan_capacity DESC, plan_code
+            """, nativeQuery = true)
+    List<BookingDemandRow> summarizeDemand(
+            @Param("scheduleWeekId") UUID scheduleWeekId,
+            @Param("branchId") UUID branchId
+    );
 }

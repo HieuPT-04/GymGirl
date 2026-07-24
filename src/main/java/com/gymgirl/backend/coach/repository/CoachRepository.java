@@ -1,11 +1,14 @@
 package com.gymgirl.backend.coach.repository;
 
 import com.gymgirl.backend.coach.entity.Coach;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CoachRepository extends JpaRepository<Coach, UUID> {
 
@@ -18,4 +21,30 @@ public interface CoachRepository extends JpaRepository<Coach, UUID> {
 
     @EntityGraph(attributePaths = "userAccount")
     List<Coach> findAllByBranchIdOrderByFullNameAsc(UUID branchId);
+
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM coaches coach
+            WHERE coach.branch_id = :branchId
+              AND coach.status = 'ACTIVE'
+              AND EXISTS (
+                  SELECT 1
+                  FROM coach_availabilities availability
+                  WHERE availability.coach_id = coach.id
+                    AND availability.starts_at <= :startsAt
+                    AND availability.ends_at >= :endsAt
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM coach_leaves coach_leave
+                  WHERE coach_leave.coach_id = coach.id
+                    AND coach_leave.starts_at < :endsAt
+                    AND coach_leave.ends_at > :startsAt
+              )
+            """, nativeQuery = true)
+    int countAvailableForSlot(
+            @Param("branchId") UUID branchId,
+            @Param("startsAt") Instant startsAt,
+            @Param("endsAt") Instant endsAt
+    );
 }

@@ -112,6 +112,43 @@ class BookingIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
+    @Test
+    void adminSeesClassesSlotsAndMissingCoachesForDemand() throws Exception {
+        String startsAt = "2026-07-27T12:00:00Z";
+        for (int index = 0; index < 6; index++) {
+            UUID accountId = seedCustomerWithPackage();
+            mockMvc.perform(post("/me/bookings")
+                            .with(jwtFor(accountId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"startsAt":"%s"}
+                                    """.formatted(startsAt)))
+                    .andExpect(status().isCreated());
+        }
+        seedAvailableCoach(
+                Instant.parse(startsAt),
+                Instant.parse("2026-07-27T13:00:00Z")
+        );
+        UUID scheduleWeekId = jdbcTemplate.queryForObject(
+                "SELECT id FROM schedule_weeks WHERE branch_id = ? "
+                        + "AND week_start = DATE '2026-07-27'",
+                UUID.class,
+                DEFAULT_BRANCH_ID
+        );
+
+        mockMvc.perform(get("/booking-demands")
+                        .with(jwtFor(OWNER_ADMIN_ID))
+                        .param("branchId", DEFAULT_BRANCH_ID.toString())
+                        .param("scheduleWeekId", scheduleWeekId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].bookingCount").value(6))
+                .andExpect(jsonPath("$.data[0].classCount").value(2))
+                .andExpect(jsonPath("$.data[0].projectedSlots").value(10))
+                .andExpect(jsonPath("$.data[0].requiredCoachCount").value(2))
+                .andExpect(jsonPath("$.data[0].availableCoachCountAtSlot").value(1))
+                .andExpect(jsonPath("$.data[0].missingCoachCountAtSlot").value(1));
+    }
+
     private UUID seedCustomerWithPackage() {
         UUID accountId = UUID.randomUUID();
         UUID customerId = UUID.randomUUID();
@@ -165,6 +202,46 @@ class BookingIntegrationTest {
                 Timestamp.from(Instant.parse("2026-07-01T00:00:00Z"))
         );
         return accountId;
+    }
+
+    private void seedAvailableCoach(Instant startsAt, Instant endsAt) {
+        UUID accountId = UUID.randomUUID();
+        UUID coachId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO user_accounts (id, normalized_phone, status) "
+                        + "VALUES (?, ?, 'ACTIVE')",
+                accountId,
+                "08" + accountId.toString().replace("-", "").substring(0, 8)
+        );
+        jdbcTemplate.update(
+                "INSERT INTO user_roles (user_id, role_id) "
+                        + "SELECT ?, id FROM roles WHERE code = 'PT'",
+                accountId
+        );
+        jdbcTemplate.update(
+                """
+                INSERT INTO coaches (
+                    id, user_account_id, branch_id, full_name,
+                    employment_type, status
+                ) VALUES (?, ?, ?, 'PT nhu cầu', 'PART_TIME', 'ACTIVE')
+                """,
+                coachId,
+                accountId,
+                DEFAULT_BRANCH_ID
+        );
+        jdbcTemplate.update(
+                """
+                INSERT INTO coach_availabilities (
+                    id, coach_id, branch_id, starts_at, ends_at, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                coachId,
+                DEFAULT_BRANCH_ID,
+                Timestamp.from(startsAt),
+                Timestamp.from(endsAt),
+                accountId
+        );
     }
 
     private org.springframework.test.web.servlet.request.RequestPostProcessor jwtFor(

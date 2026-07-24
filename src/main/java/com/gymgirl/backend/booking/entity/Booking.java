@@ -40,6 +40,9 @@ public class Booking {
     @Column(name = "plan_code", nullable = false, length = 50)
     String planCode;
 
+    @Column(name = "plan_capacity", nullable = false)
+    int planCapacity;
+
     @Column(name = "starts_at", nullable = false)
     Instant startsAt;
 
@@ -72,6 +75,7 @@ public class Booking {
         this.customerPackageId = customerPackage.getId();
         this.branchId = customerPackage.getBranchId();
         this.planCode = customerPackage.getPlanCode();
+        this.planCapacity = customerPackage.getCapacity();
         this.startsAt = startsAt;
         this.endsAt = startsAt.plusSeconds(3600);
         this.status = BookingStatus.REGISTERED;
