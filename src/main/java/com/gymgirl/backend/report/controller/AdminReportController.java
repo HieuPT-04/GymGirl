@@ -1,8 +1,8 @@
 package com.gymgirl.backend.report.controller;
 
 import com.gymgirl.backend.common.api.ApiResponse;
-import com.gymgirl.backend.report.dto.AdminReportResponse;
-import com.gymgirl.backend.report.dto.ReportSourceRow;
+import com.gymgirl.backend.report.dto.response.AdminReportResponse;
+import com.gymgirl.backend.report.dto.response.ReportSourceRow;
 import com.gymgirl.backend.report.model.ReportSource;
 import com.gymgirl.backend.report.service.AdminReportService;
 import jakarta.validation.constraints.Max;

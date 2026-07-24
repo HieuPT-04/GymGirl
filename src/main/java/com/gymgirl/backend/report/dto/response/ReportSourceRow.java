@@ -1,4 +1,4 @@
-package com.gymgirl.backend.report.dto;
+package com.gymgirl.backend.report.dto.response;
 
 import com.gymgirl.backend.report.model.ReportSource;
 import java.time.Instant;

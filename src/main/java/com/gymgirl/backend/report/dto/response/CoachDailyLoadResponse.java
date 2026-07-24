@@ -1,4 +1,4 @@
-package com.gymgirl.backend.report.dto;
+package com.gymgirl.backend.report.dto.response;
 
 import java.time.LocalDate;
 import java.util.UUID;

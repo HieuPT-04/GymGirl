@@ -1,10 +1,10 @@
 package com.gymgirl.backend.report.repository;
 
-import com.gymgirl.backend.report.dto.CoachDailyLoadResponse;
-import com.gymgirl.backend.report.dto.CustomerMetrics;
-import com.gymgirl.backend.report.dto.PackageMetrics;
-import com.gymgirl.backend.report.dto.ReportSourceRow;
-import com.gymgirl.backend.report.dto.RevenueMetrics;
+import com.gymgirl.backend.report.dto.response.CoachDailyLoadResponse;
+import com.gymgirl.backend.report.dto.response.CustomerMetrics;
+import com.gymgirl.backend.report.dto.response.PackageMetrics;
+import com.gymgirl.backend.report.dto.response.ReportSourceRow;
+import com.gymgirl.backend.report.dto.response.RevenueMetrics;
 import com.gymgirl.backend.report.model.ReportFilter;
 import com.gymgirl.backend.report.model.ReportSource;
 import java.sql.Timestamp;

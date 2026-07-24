@@ -6,6 +6,7 @@ import com.gymgirl.backend.schedule.dto.request.CreateClassSessionsRequest;
 import com.gymgirl.backend.schedule.dto.response.ClassSessionResponse;
 import com.gymgirl.backend.schedule.dto.response.PublishScheduleResponse;
 import com.gymgirl.backend.schedule.service.ClassSchedulingService;
+import com.gymgirl.backend.schedule.service.SchedulePublicationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClassSchedulingController {
 
     private final ClassSchedulingService classSchedulingService;
+    private final SchedulePublicationService schedulePublicationService;
 
     @PostMapping("/schedule-weeks/{scheduleWeekId}/sessions")
     @ResponseStatus(HttpStatus.CREATED)
@@ -75,7 +77,7 @@ public class ClassSchedulingController {
     ) {
         return ApiResponse.success(
                 "Công bố lịch thành công",
-                classSchedulingService.publish(
+                schedulePublicationService.publish(
                         actorId(jwt),
                         scheduleWeekId,
                         idempotencyKey

@@ -36,11 +36,18 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             BookingStatus status
     );
 
-    long countByClassSessionId(UUID classSessionId);
-
-    long countByClassSessionIdAndStatusIn(
-            UUID classSessionId,
-            Collection<BookingStatus> statuses
+    @Query("""
+            select count(booking)
+            from Booking booking
+            where booking.classSessionId = :classSessionId
+              and booking.status in (
+                  com.gymgirl.backend.booking.model.BookingStatus.ASSIGNED,
+                  com.gymgirl.backend.booking.model.BookingStatus.CHECKED_IN,
+                  com.gymgirl.backend.booking.model.BookingStatus.COMPLETED
+              )
+            """)
+    long countOccupyingByClassSessionId(
+            @Param("classSessionId") UUID classSessionId
     );
 
     boolean existsByCustomerIdAndStatusInAndStartsAtGreaterThanEqualAndStartsAtLessThan(

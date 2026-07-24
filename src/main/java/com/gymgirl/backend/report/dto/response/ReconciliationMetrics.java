@@ -1,4 +1,4 @@
-package com.gymgirl.backend.report.dto;
+package com.gymgirl.backend.report.dto.response;
 
 public record ReconciliationMetrics(
         long paymentRevenueVnd,

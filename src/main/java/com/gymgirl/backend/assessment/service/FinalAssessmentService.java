@@ -6,8 +6,8 @@ import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.assessment.dto.request.ReviewFinalAssessmentRequest;
 import com.gymgirl.backend.assessment.dto.request.SubmitFinalAssessmentRequest;
 import com.gymgirl.backend.assessment.dto.response.FinalAssessmentResponse;
-import com.gymgirl.backend.assessment.dto.response.MeasurementDeltaResponse;
 import com.gymgirl.backend.assessment.entity.FinalAssessment;
+import com.gymgirl.backend.assessment.mapper.FinalAssessmentMapper;
 import com.gymgirl.backend.assessment.model.AssessmentDecision;
 import com.gymgirl.backend.assessment.repository.FinalAssessmentRepository;
 import com.gymgirl.backend.audit.model.AuditEvent;
@@ -17,12 +17,9 @@ import com.gymgirl.backend.coach.model.CoachStatus;
 import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
-import com.gymgirl.backend.membership.dto.response.MeasurementResponse;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
-import com.gymgirl.backend.membership.mapper.CustomerPackageMapper;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -39,7 +36,7 @@ public class FinalAssessmentService {
     private final CustomerPackageRepository customerPackageRepository;
     private final CoachRepository coachRepository;
     private final AccessControlService accessControlService;
-    private final CustomerPackageMapper customerPackageMapper;
+    private final FinalAssessmentMapper finalAssessmentMapper;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -81,7 +78,7 @@ public class FinalAssessmentService {
             throw invalidState(exception);
         }
         finalAssessmentRepository.save(assessment);
-        FinalAssessmentResponse response = response(
+        FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
                 assessment,
                 customerPackage
         );
@@ -120,7 +117,7 @@ public class FinalAssessmentService {
         }
         try {
             customerPackage.recordFinalMeasurement(
-                    measurementValues(request),
+                    finalAssessmentMapper.toMeasurementValues(request),
                     actorId,
                     now
             );
@@ -129,7 +126,7 @@ public class FinalAssessmentService {
             throw invalidState(exception);
         }
         finalAssessmentRepository.save(assessment);
-        FinalAssessmentResponse response = response(
+        FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
                 assessment,
                 customerPackage
         );
@@ -174,7 +171,7 @@ public class FinalAssessmentService {
         } catch (IllegalStateException exception) {
             throw invalidState(exception);
         }
-        FinalAssessmentResponse response = response(
+        FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
                 assessment,
                 customerPackage
         );
@@ -225,88 +222,6 @@ public class FinalAssessmentService {
         )) {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
-    }
-
-    private CustomerPackage.MeasurementValues measurementValues(
-            SubmitFinalAssessmentRequest request
-    ) {
-        return new CustomerPackage.MeasurementValues(
-                request.heightCm(),
-                request.weightKg(),
-                request.bodyFatPercentage(),
-                request.muscleMassKg(),
-                request.visceralFatLevel(),
-                request.bustCm(),
-                request.waistCm(),
-                request.abdomenCm(),
-                request.hipCm(),
-                request.thighCm(),
-                request.armCm()
-        );
-    }
-
-    private FinalAssessmentResponse response(
-            FinalAssessment assessment,
-            CustomerPackage customerPackage
-    ) {
-        MeasurementResponse initial = customerPackageMapper.toResponse(
-                customerPackage.getInitialMeasurement()
-        );
-        MeasurementResponse finalMeasurement = customerPackage
-                .findFinalMeasurement()
-                .map(customerPackageMapper::toResponse)
-                .orElse(null);
-        return new FinalAssessmentResponse(
-                assessment.getId(),
-                assessment.getCustomerPackageId(),
-                assessment.getStatus(),
-                assessment.getAssignedCoachId(),
-                assessment.getComment(),
-                initial,
-                finalMeasurement,
-                delta(initial, finalMeasurement),
-                assessment.getSubmittedBy(),
-                assessment.getSubmittedAt(),
-                assessment.getReviewedBy(),
-                assessment.getReviewedAt(),
-                assessment.getReviewReason()
-        );
-    }
-
-    private MeasurementDeltaResponse delta(
-            MeasurementResponse initial,
-            MeasurementResponse finalMeasurement
-    ) {
-        if (finalMeasurement == null) {
-            return null;
-        }
-        return new MeasurementDeltaResponse(
-                difference(finalMeasurement.heightCm(), initial.heightCm()),
-                difference(finalMeasurement.weightKg(), initial.weightKg()),
-                difference(finalMeasurement.bmi(), initial.bmi()),
-                difference(
-                        finalMeasurement.bodyFatPercentage(),
-                        initial.bodyFatPercentage()
-                ),
-                difference(
-                        finalMeasurement.muscleMassKg(),
-                        initial.muscleMassKg()
-                ),
-                difference(
-                        finalMeasurement.visceralFatLevel(),
-                        initial.visceralFatLevel()
-                ),
-                difference(finalMeasurement.bustCm(), initial.bustCm()),
-                difference(finalMeasurement.waistCm(), initial.waistCm()),
-                difference(finalMeasurement.abdomenCm(), initial.abdomenCm()),
-                difference(finalMeasurement.hipCm(), initial.hipCm()),
-                difference(finalMeasurement.thighCm(), initial.thighCm()),
-                difference(finalMeasurement.armCm(), initial.armCm())
-        );
-    }
-
-    private BigDecimal difference(BigDecimal end, BigDecimal start) {
-        return end == null || start == null ? null : end.subtract(start);
     }
 
     private void audit(

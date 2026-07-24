@@ -373,17 +373,11 @@ public class BookingService {
                                 ClassSessionStatus.PUBLISHED,
                                 ClassSessionStatus.IN_PROGRESS
                         )
-                );
+        );
         for (ClassSession session : sessions) {
-            long occupied = bookingRepository
-                    .countByClassSessionIdAndStatusIn(
-                            session.getId(),
-                            EnumSet.of(
-                                    BookingStatus.ASSIGNED,
-                                    BookingStatus.CHECKED_IN,
-                                    BookingStatus.COMPLETED
-                            )
-                    );
+            long occupied = bookingRepository.countOccupyingByClassSessionId(
+                    session.getId()
+            );
             if (occupied < session.getCapacity()) {
                 booking.assignTo(session.getId(), clock.instant());
                 return;

@@ -14,6 +14,7 @@ import com.gymgirl.backend.access.repository.PermissionRepository;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.admin.dto.request.CreateAdminRequest;
 import com.gymgirl.backend.admin.dto.response.AdminResponse;
+import com.gymgirl.backend.admin.mapper.AdminMapper;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.auth.entity.Role;
@@ -44,6 +45,7 @@ public class AdminManagementService {
     private final AdminBranchAccessRepository adminBranchAccessRepository;
     private final GymBranchRepository gymBranchRepository;
     private final AccessControlService accessControlService;
+    private final AdminMapper adminMapper;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
 
@@ -66,12 +68,10 @@ public class AdminManagementService {
         assignBranches(account.getId(), request.branchIds());
         assignPermissions(account.getId(), request.permissions());
 
-        AdminResponse response = new AdminResponse(
-                account.getId(),
-                account.getNormalizedPhone(),
+        AdminResponse response = adminMapper.toResponse(
+                account,
                 Set.copyOf(request.branchIds()),
-                Set.copyOf(request.permissions()),
-                account.getStatus()
+                Set.copyOf(request.permissions())
         );
         appendAudit(actorId, null, "ADMIN_CREATED", account.getId(), response);
         appendAudit(
