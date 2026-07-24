@@ -103,8 +103,8 @@ public class ScheduleWeekService {
     }
 
     @Scheduled(
-            fixedDelayString = "${app.scheduler.schedule-week-refresh-ms:900000}",
-            initialDelayString = "${app.scheduler.schedule-week-initial-delay-ms:60000}"
+            cron = "${app.scheduler.schedule-week-cron:0 */15 * * * *}",
+            zone = "${app.scheduler.timezone:Asia/Ho_Chi_Minh}"
     )
     @SchedulerLock(
             name = "scheduleWeekSynchronization",
