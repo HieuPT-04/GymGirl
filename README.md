@@ -98,6 +98,14 @@ com.gymgirl.backend
 │   ├── repository
 │   ├── security
 │   └── service
+├── catalog
+│   ├── controller
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 ├── access
 │   ├── entity
 │   ├── model
@@ -154,6 +162,25 @@ tính.
 
 Không có API xóa cứng. Khi chuyển Customer sang `INACTIVE`, UserAccount cũng
 bị vô hiệu hóa và không thể đăng nhập OTP.
+
+## Danh mục gói tập
+
+Ba gói tập được lưu trong database để FE/Admin chọn bằng `id`; FE không
+hard-code giá, sức chứa hoặc tổng số buổi:
+
+| Code | Giá | Sức chứa | Tổng buổi |
+| --- | ---: | ---: | ---: |
+| `GROUP_1_TO_5` | 2.600.000 VND | 5 | 12 |
+| `SMALL_GROUP_1_TO_2` | 3.600.000 VND | 2 | 12 |
+| `PERSONAL_1_TO_1` | 5.600.000 VND | 1 | 12 |
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `GET` | `/package-plans` | Danh sách gói đang hoạt động |
+| `GET` | `/package-plans/{id}` | Chi tiết một gói đang hoạt động |
+
+Catalog không chứa PT cố định. Khi tạo gói cho khách ở task tiếp theo, Backend
+lưu bản tham chiếu package plan và dùng `totalSessions` từ database.
 
 ## Logging và Audit
 

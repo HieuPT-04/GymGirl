@@ -1,0 +1,15 @@
+package com.gymgirl.backend.catalog.repository;
+
+import com.gymgirl.backend.catalog.entity.PackagePlan;
+import com.gymgirl.backend.catalog.model.PackagePlanStatus;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface PackagePlanRepository extends JpaRepository<PackagePlan, UUID> {
+
+    List<PackagePlan> findAllByStatusOrderByDisplayOrderAsc(PackagePlanStatus status);
+
+    Optional<PackagePlan> findByIdAndStatus(UUID id, PackagePlanStatus status);
+}
