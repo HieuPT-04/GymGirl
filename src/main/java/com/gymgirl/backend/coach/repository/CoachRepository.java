@@ -77,4 +77,21 @@ public interface CoachRepository extends JpaRepository<Coach, UUID> {
             @Param("startsAt") Instant startsAt,
             @Param("endsAt") Instant endsAt
     );
+
+    @Query(value = """
+            SELECT COALESCE((
+                SELECT session.coach_id = :coachId
+                FROM session_ledgers ledger
+                JOIN class_sessions session
+                    ON session.id = ledger.class_session_id
+                WHERE ledger.customer_package_id = :customerPackageId
+                  AND ledger.status = 'APPLIED'
+                ORDER BY ledger.applied_at DESC
+                LIMIT 1
+            ), FALSE)
+            """, nativeQuery = true)
+    boolean isLastSessionCoach(
+            @Param("coachId") UUID coachId,
+            @Param("customerPackageId") UUID customerPackageId
+    );
 }

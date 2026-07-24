@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -163,11 +164,52 @@ public class CustomerPackage {
     }
 
     public PackageMeasurement getInitialMeasurement() {
+        return measurement(MeasurementType.INITIAL);
+    }
+
+    public Optional<PackageMeasurement> findFinalMeasurement() {
         return measurements.stream()
-                .filter(measurement ->
-                        measurement.getMeasurementType() == MeasurementType.INITIAL)
+                .filter(item -> item.getMeasurementType() == MeasurementType.FINAL)
+                .findFirst();
+    }
+
+    public void recordFinalMeasurement(
+            MeasurementValues values,
+            UUID actorId,
+            Instant now
+    ) {
+        if (status != CustomerPackageStatus.AWAITING_ASSESSMENT) {
+            throw new IllegalStateException(
+                    "Package is not awaiting assessment"
+            );
+        }
+        measurements.stream()
+                .filter(item ->
+                        item.getMeasurementType() == MeasurementType.FINAL)
                 .findFirst()
-                .orElseThrow();
+                .ifPresentOrElse(
+                        item -> item.update(values, actorId, now),
+                        () -> measurements.add(new PackageMeasurement(
+                                UUID.randomUUID(),
+                                this,
+                                MeasurementType.FINAL,
+                                values,
+                                actorId,
+                                now
+                        ))
+                );
+        updatedAt = now;
+    }
+
+    public void approveAssessment(Instant now) {
+        if (status != CustomerPackageStatus.AWAITING_ASSESSMENT
+                || completedSessions != totalSessions) {
+            throw new IllegalStateException(
+                    "Package assessment cannot be approved"
+            );
+        }
+        status = CustomerPackageStatus.COMPLETED;
+        updatedAt = now;
     }
 
     public int getRemainingSessions() {
@@ -197,6 +239,13 @@ public class CustomerPackage {
             status = CustomerPackageStatus.ACTIVE;
         }
         updatedAt = now;
+    }
+
+    private PackageMeasurement measurement(MeasurementType type) {
+        return measurements.stream()
+                .filter(item -> item.getMeasurementType() == type)
+                .findFirst()
+                .orElseThrow();
     }
 
     public record MeasurementValues(

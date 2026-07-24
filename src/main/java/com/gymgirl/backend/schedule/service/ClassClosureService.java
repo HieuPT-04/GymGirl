@@ -3,6 +3,7 @@ package com.gymgirl.backend.schedule.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.access.model.RoleCode;
 import com.gymgirl.backend.access.service.AccessControlService;
+import com.gymgirl.backend.assessment.repository.FinalAssessmentRepository;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.booking.entity.Booking;
@@ -39,6 +40,7 @@ public class ClassClosureService {
     private final ClassCloseRequestRepository closeRequestRepository;
     private final BookingRepository bookingRepository;
     private final SessionLedgerRepository sessionLedgerRepository;
+    private final FinalAssessmentRepository finalAssessmentRepository;
     private final CustomerPackageRepository customerPackageRepository;
     private final CoachRepository coachRepository;
     private final AccessControlService accessControlService;
@@ -158,6 +160,15 @@ public class ClassClosureService {
                                 classSessionId,
                                 SessionLedgerStatus.APPLIED
                         );
+        if (ledgers.stream().anyMatch(ledger ->
+                finalAssessmentRepository.existsByCustomerPackageId(
+                        ledger.getCustomerPackageId()
+                ))) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Không thể mở lại lớp sau khi đã tạo đánh giá cuối"
+            );
+        }
         for (SessionLedger ledger : ledgers) {
             Booking booking = bookingRepository
                     .findByIdForUpdate(ledger.getBookingId())

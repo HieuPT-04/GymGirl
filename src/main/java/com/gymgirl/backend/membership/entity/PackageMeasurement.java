@@ -102,4 +102,24 @@ public class PackageMeasurement {
         this.measuredAt = now;
         this.createdAt = now;
     }
+
+    void update(
+            CustomerPackage.MeasurementValues values,
+            UUID measuredBy,
+            Instant now
+    ) {
+        this.heightCm = values.heightCm();
+        this.weightKg = values.weightKg();
+        this.bodyFatPercentage = values.bodyFatPercentage();
+        this.muscleMassKg = values.muscleMassKg();
+        this.visceralFatLevel = values.visceralFatLevel();
+        this.bustCm = values.bustCm();
+        this.waistCm = values.waistCm();
+        this.abdomenCm = values.abdomenCm();
+        this.hipCm = values.hipCm();
+        this.thighCm = values.thighCm();
+        this.armCm = values.armCm();
+        this.measuredBy = measuredBy;
+        this.measuredAt = now;
+    }
 }
