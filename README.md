@@ -309,6 +309,11 @@ một booking hoạt động trong một ngày theo `Asia/Ho_Chi_Minh`;
 `CANCELLED`/`NO_SHOW` cho phép đăng ký lại, còn `CHECKED_IN`/`COMPLETED` vẫn
 chặn ca khác trong ngày.
 
+`PATCH /me/bookings/{id}/reschedule` bắt buộc `Idempotency-Key`. Backend khóa
+booking cũ và chỗ mới trong cùng transaction, kiểm tra gói/ngày/capacity và
+hai mốc 60 phút, sau đó mới hủy booking cũ. Nếu giữ chỗ mới thất bại thì toàn
+bộ transaction rollback và lịch cũ không thay đổi.
+
 Admin gọi
 `GET /booking-demands?branchId=...&scheduleWeekId=...` để xem nhu cầu tách
 theo giờ và loại gói. Mỗi nhóm trả số khách, số lớp, số chỗ dự kiến và số PT

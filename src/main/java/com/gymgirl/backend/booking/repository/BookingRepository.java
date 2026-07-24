@@ -50,6 +50,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             Instant nextDayStartsAt
     );
 
+    boolean existsByCustomerIdAndIdNotAndStatusInAndStartsAtGreaterThanEqualAndStartsAtLessThan(
+            UUID customerId,
+            UUID id,
+            Collection<BookingStatus> statuses,
+            Instant dayStartsAt,
+            Instant nextDayStartsAt
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select booking from Booking booking where booking.id = :id")
     java.util.Optional<Booking> findByIdForUpdate(@Param("id") UUID id);

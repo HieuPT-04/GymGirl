@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +57,12 @@ class BookingCapacityIntegrationTest {
             Instant.parse("2026-07-28T13:00:00Z");
     private static final Instant SECOND_SLOT =
             Instant.parse("2026-07-28T14:00:00Z");
+    private static final Instant ORIGINAL_SLOT =
+            Instant.parse("2026-07-29T13:00:00Z");
+    private static final Instant FULL_TARGET_SLOT =
+            Instant.parse("2026-07-30T13:00:00Z");
+    private static final Instant FREE_TARGET_SLOT =
+            Instant.parse("2026-07-30T14:00:00Z");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES =
@@ -182,6 +189,71 @@ class BookingCapacityIntegrationTest {
         assertThat(count(
                 "SELECT COUNT(*) FROM audit_logs WHERE action = 'BOOKING_CANCELLED'"
         )).isEqualTo(1);
+
+        SeededCustomer rescheduleCustomer = seedCustomer();
+        UUID originalSessionId = seedSession(nextWeekId, ORIGINAL_SLOT);
+        UUID originalBookingId = seedAssignedBooking(
+                nextWeekId,
+                originalSessionId,
+                rescheduleCustomer,
+                ORIGINAL_SLOT
+        );
+        UUID fullSessionId = seedSession(nextWeekId, FULL_TARGET_SLOT);
+        seedAssignedBooking(
+                nextWeekId,
+                fullSessionId,
+                seedCustomer(),
+                FULL_TARGET_SLOT
+        );
+
+        mockMvc.perform(patch(
+                                "/me/bookings/{id}/reschedule",
+                                originalBookingId
+                        )
+                        .with(jwtFor(rescheduleCustomer.accountId()))
+                        .header("Idempotency-Key", "reschedule-failed")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(FULL_TARGET_SLOT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Ca tập đã đủ chỗ"));
+        assertThat(statusOf(originalBookingId)).isEqualTo("ASSIGNED");
+
+        seedSession(nextWeekId, FREE_TARGET_SLOT);
+        MvcResult moved = mockMvc.perform(patch(
+                                "/me/bookings/{id}/reschedule",
+                                originalBookingId
+                        )
+                        .with(jwtFor(rescheduleCustomer.accountId()))
+                        .header("Idempotency-Key", "reschedule-success")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(FREE_TARGET_SLOT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ASSIGNED"))
+                .andReturn();
+        String movedId = objectMapper.readTree(
+                moved.getResponse().getContentAsByteArray()
+        ).path("data").path("id").asText();
+        assertThat(statusOf(originalBookingId)).isEqualTo("CANCELLED");
+
+        mockMvc.perform(patch(
+                                "/me/bookings/{id}/reschedule",
+                                originalBookingId
+                        )
+                        .with(jwtFor(rescheduleCustomer.accountId()))
+                        .header("Idempotency-Key", "reschedule-success")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody(FREE_TARGET_SLOT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(movedId));
+        assertThat(count(
+                "SELECT COUNT(*) FROM booking_reschedule_requests "
+                        + "WHERE original_booking_id = ?",
+                originalBookingId
+        )).isEqualTo(1);
+        assertThat(count(
+                "SELECT COUNT(*) FROM audit_logs "
+                        + "WHERE action = 'BOOKING_RESCHEDULED'"
+        )).isEqualTo(1);
     }
 
     private BookingAttempt create(UUID accountId, Instant startsAt)
@@ -238,7 +310,8 @@ class BookingCapacityIntegrationTest {
         return id;
     }
 
-    private void seedSession(UUID scheduleWeekId, Instant startsAt) {
+    private UUID seedSession(UUID scheduleWeekId, Instant startsAt) {
+        UUID sessionId = UUID.randomUUID();
         jdbcTemplate.update(
                 """
                 INSERT INTO class_sessions (
@@ -249,7 +322,7 @@ class BookingCapacityIntegrationTest {
                     'PUBLISHED', ?, ?
                 )
                 """,
-                UUID.randomUUID(),
+                sessionId,
                 scheduleWeekId,
                 DEFAULT_BRANCH_ID,
                 Timestamp.from(startsAt),
@@ -257,6 +330,7 @@ class BookingCapacityIntegrationTest {
                 Timestamp.from(NOW),
                 Timestamp.from(NOW)
         );
+        return sessionId;
     }
 
     private SeededCustomer seedCustomer() {
@@ -342,6 +416,34 @@ class BookingCapacityIntegrationTest {
                 Timestamp.from(NOW)
         );
         return bookingId;
+    }
+
+    private UUID seedAssignedBooking(
+            UUID scheduleWeekId,
+            UUID classSessionId,
+            SeededCustomer customer,
+            Instant startsAt
+    ) {
+        UUID bookingId = seedRegisteredBooking(
+                scheduleWeekId,
+                customer,
+                startsAt
+        );
+        jdbcTemplate.update(
+                "UPDATE bookings SET status = 'ASSIGNED', class_session_id = ? "
+                        + "WHERE id = ?",
+                classSessionId,
+                bookingId
+        );
+        return bookingId;
+    }
+
+    private String statusOf(UUID bookingId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT status FROM bookings WHERE id = ?",
+                String.class,
+                bookingId
+        );
     }
 
     private int count(String sql, Object... args) {
