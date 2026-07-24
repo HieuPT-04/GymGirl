@@ -42,6 +42,26 @@ Khi chạy profile `dev`, Flyway tạo:
 Seed dev được đặt riêng trong `db/dev-migration` và không chạy với profile
 `prod`.
 
+## Đăng nhập bằng OTP
+
+Tài khoản phải được Admin tạo trước. Ở profile `dev`, OTP cố định là
+`123456`; profile production không cung cấp OTP giả và phải tích hợp nhà cung
+cấp SMS trước khi sử dụng.
+
+| Method | Endpoint | Xác thực | Mục đích |
+| --- | --- | --- | --- |
+| `POST` | `/auth/otp/request` | Public | Tạo challenge OTP cho phone đã đăng ký |
+| `POST` | `/auth/otp/verify` | Public | Đổi OTP lấy access và refresh token |
+| `POST` | `/auth/refresh` | Public | Xoay vòng refresh token |
+| `POST` | `/auth/logout` | Bearer | Thu hồi phiên của refresh token |
+| `POST` | `/auth/logout-all` | Bearer | Thu hồi toàn bộ phiên của tài khoản |
+| `GET` | `/me` | Bearer | Lấy tài khoản và role hiện tại |
+
+Access token có thời hạn mặc định 20 phút. Refresh token có thời hạn mặc định
+14 ngày, được lưu dạng hash, gắn với `deviceId` và xoay vòng sau mỗi lần làm
+mới. FE phải thay cả access token và refresh token bằng cặp mới sau khi gọi
+`/auth/refresh`.
+
 ## Quy tắc triển khai
 
 - Làm theo thứ tự trong [Task.md](Task.md).
