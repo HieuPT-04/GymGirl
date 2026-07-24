@@ -174,6 +174,31 @@ public class CustomerPackage {
         return totalSessions - completedSessions;
     }
 
+    public void completeSession(Instant now) {
+        if (status != CustomerPackageStatus.ACTIVE
+                || completedSessions >= totalSessions) {
+            throw new IllegalStateException("Package cannot consume another session");
+        }
+        completedSessions++;
+        if (completedSessions == totalSessions) {
+            status = CustomerPackageStatus.AWAITING_ASSESSMENT;
+        }
+        updatedAt = now;
+    }
+
+    public void rollbackCompletedSession(Instant now) {
+        if (completedSessions <= 0
+                || (status != CustomerPackageStatus.ACTIVE
+                && status != CustomerPackageStatus.AWAITING_ASSESSMENT)) {
+            throw new IllegalStateException("Package has no session to roll back");
+        }
+        completedSessions--;
+        if (status == CustomerPackageStatus.AWAITING_ASSESSMENT) {
+            status = CustomerPackageStatus.ACTIVE;
+        }
+        updatedAt = now;
+    }
+
     public record MeasurementValues(
             BigDecimal heightCm,
             BigDecimal weightKg,

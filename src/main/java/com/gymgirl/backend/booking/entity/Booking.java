@@ -105,4 +105,20 @@ public class Booking {
         this.status = attendanceStatus;
         this.updatedAt = now;
     }
+
+    public void complete(Instant now) {
+        if (status != BookingStatus.CHECKED_IN) {
+            throw new IllegalStateException("Only checked-in booking can complete");
+        }
+        this.status = BookingStatus.COMPLETED;
+        this.updatedAt = now;
+    }
+
+    public void reopen(Instant now) {
+        if (status != BookingStatus.COMPLETED) {
+            throw new IllegalStateException("Only completed booking can reopen");
+        }
+        this.status = BookingStatus.CHECKED_IN;
+        this.updatedAt = now;
+    }
 }

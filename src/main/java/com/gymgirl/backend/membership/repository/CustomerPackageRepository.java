@@ -44,4 +44,12 @@ public interface CustomerPackageRepository
             UUID customerId,
             CustomerPackageStatus status
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT customerPackage
+            FROM CustomerPackage customerPackage
+            WHERE customerPackage.id = :id
+            """)
+    Optional<CustomerPackage> findByIdForUpdate(@Param("id") UUID id);
 }

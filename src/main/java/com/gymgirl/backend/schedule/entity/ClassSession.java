@@ -86,4 +86,14 @@ public class ClassSession {
         this.status = ClassSessionStatus.PUBLISHED;
         this.updatedAt = now;
     }
+
+    public void close(Instant now) {
+        this.status = ClassSessionStatus.CLOSED;
+        this.updatedAt = now;
+    }
+
+    public void reopen(Instant now) {
+        this.status = ClassSessionStatus.PUBLISHED;
+        this.updatedAt = now;
+    }
 }
