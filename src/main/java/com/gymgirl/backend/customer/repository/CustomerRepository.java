@@ -8,14 +8,22 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
     @Override
     @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
     Optional<Customer> findById(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
+    @Query("SELECT customer FROM Customer customer WHERE customer.id = :id")
+    Optional<Customer> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
     @Query("""

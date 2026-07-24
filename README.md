@@ -126,6 +126,15 @@ com.gymgirl.backend
 │   ├── repository
 │   └── service
 ├── exception
+├── membership
+│   ├── controller
+│   ├── dto/request
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 ├── observability
 └── security
 ```
@@ -181,6 +190,26 @@ hard-code giá, sức chứa hoặc tổng số buổi:
 
 Catalog không chứa PT cố định. Khi tạo gói cho khách ở task tiếp theo, Backend
 lưu bản tham chiếu package plan và dùng `totalSessions` từ database.
+
+## Kích hoạt gói khách hàng
+
+Admin tạo gói bằng một transaction gồm CustomerPackage, Payment,
+PackageMeasurement loại `INITIAL` và TrainingGoal. Backend lấy giá, capacity và
+totalSessions từ catalog; request chỉ thành công khi thanh toán đủ và có chiều
+cao/cân nặng ban đầu.
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `POST` | `/customers/{id}/packages` | Thu tiền và kích hoạt gói |
+| `GET` | `/customers/{id}/packages` | Xem lịch sử gói của khách |
+
+`POST` bắt buộc header `Idempotency-Key` tối đa 100 ký tự. Gửi lại cùng key và
+cùng nội dung trả lại gói đã tạo, không tạo thêm payment. Một khách chỉ có một
+gói hiện hành.
+
+Số đo lưu bằng `BigDecimal`: chiều cao, cân nặng, tỷ lệ mỡ, khối lượng cơ, mỡ
+nội tạng và các vòng ngực/eo/bụng/mông/đùi/tay. BMI không lưu trong database;
+Backend tính từ chiều cao và cân nặng khi trả response.
 
 ## Logging và Audit
 
