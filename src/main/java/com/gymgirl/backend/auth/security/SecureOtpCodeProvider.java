@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!dev")
+@Profile("!dev & !staging")
 public class SecureOtpCodeProvider implements OtpCodeProvider {
 
     private static final int OTP_BOUND = 1_000_000;

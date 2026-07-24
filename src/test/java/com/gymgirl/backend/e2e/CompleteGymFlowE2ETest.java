@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("dev")
+@ActiveProfiles({"prod", "staging"})
 @Import(CompleteGymFlowE2ETest.MutableClockConfig.class)
 @Testcontainers
 class CompleteGymFlowE2ETest {
@@ -77,7 +77,21 @@ class CompleteGymFlowE2ETest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add(
+                "spring.flyway.locations",
+                () -> "classpath:db/migration,classpath:db/staging-migration"
+        );
+        registry.add("app.jwt.issuer", () -> "gym-girl-staging-test");
+        registry.add(
+                "app.jwt.secret",
+                () -> "staging-test-secret-with-at-least-thirty-two-characters"
+        );
         registry.add("app.jwt.access-ttl-minutes", () -> 1_440);
+        registry.add(
+                "app.cors.allowed-origins[0]",
+                () -> "https://admin.gym-girl.local"
+        );
+        registry.add("app.staging.otp-code", () -> "123456");
     }
 
     @Test

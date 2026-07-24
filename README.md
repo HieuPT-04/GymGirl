@@ -29,6 +29,16 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
+Staging gần production được dựng bằng PostgreSQL, app non-root và Caddy HTTPS:
+
+```bash
+./ops/staging/generate-env.sh
+./ops/staging/deploy.sh
+./ops/staging/smoke-test.sh
+```
+
+Chi tiết vận hành và nghiệm thu nằm trong `docs/staging-runbook.md`.
+
 Không có profile mặc định. Mỗi môi trường phải chọn profile rõ ràng; production
 chạy với `SPRING_PROFILES_ACTIVE=prod`.
 

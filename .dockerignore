@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+target/*
+!target/gym-girl-be-*.jar
+.env
+.env.*
+AGENTS.md
+Task.md
+Postman
+backups
+data
