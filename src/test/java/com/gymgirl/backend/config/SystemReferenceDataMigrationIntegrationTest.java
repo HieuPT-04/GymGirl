@@ -41,6 +41,7 @@ class SystemReferenceDataMigrationIntegrationTest {
             assertThat(count(connection, "permissions")).isEqualTo(3);
             assertThat(count(connection, "package_plans")).isEqualTo(3);
             assertThat(count(connection, "schedule_weeks")).isZero();
+            assertThat(count(connection, "bookings")).isZero();
             assertThat(count(connection, "gym_branches")).isZero();
             assertThat(count(connection, "user_accounts")).isZero();
         }

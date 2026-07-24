@@ -9,6 +9,7 @@ import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,27 @@ public class ScheduleWeekService {
                 synchronize(branchId, currentWeek, now),
                 synchronize(branchId, currentWeek.plusWeeks(1), now)
         ).stream().map(mapper::toResponse).toList();
+    }
+
+    @Transactional
+    public ScheduleWeek requireCustomerBookingOpen(
+            UUID branchId,
+            Instant startsAt,
+            Instant now
+    ) {
+        LocalDate weekStart = startsAt.atZone(
+                        ZoneId.of("Asia/Ho_Chi_Minh")
+                )
+                .toLocalDate()
+                .with(java.time.DayOfWeek.MONDAY);
+        ScheduleWeek scheduleWeek = synchronize(branchId, weekStart, now);
+        if (scheduleWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN) {
+            throw new com.gymgirl.backend.exception.AppException(
+                    com.gymgirl.backend.exception.ErrorCode.INVALID_REQUEST,
+                    "Tuần này chưa mở hoặc đã khóa đăng ký"
+            );
+        }
+        return scheduleWeek;
     }
 
     @Scheduled(

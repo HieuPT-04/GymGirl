@@ -98,6 +98,14 @@ com.gymgirl.backend
 │   ├── repository
 │   ├── security
 │   └── service
+├── booking
+│   ├── controller
+│   ├── dto
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 ├── catalog
 │   ├── controller
 │   ├── dto/response
@@ -273,6 +281,13 @@ gian; chạy lại không tạo bản ghi trùng.
 | Method | Endpoint | Mục đích |
 | --- | --- | --- |
 | `GET` | `/schedule-weeks?branchId=...` | Admin xem tuần hiện tại và tuần sau |
+
+## Đăng ký ca tập
+
+USER gửi `startsAt` qua `POST /me/bookings`; backend tự lấy khách, chi nhánh
+và loại gói ACTIVE. Ca dài một giờ, bắt đầu đúng giờ từ 07:00 đến 21:00 và
+chỉ nhận khi tuần ở `CUSTOMER_BOOKING_OPEN`. `GET /me/bookings` chỉ trả lịch
+của tài khoản hiện tại.
 
 ## Logging và Audit
 

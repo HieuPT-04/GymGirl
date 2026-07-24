@@ -26,6 +26,9 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     Optional<Customer> findByIdForUpdate(@Param("id") UUID id);
 
     @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
+    Optional<Customer> findByUserAccountId(UUID userAccountId);
+
+    @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
     @Query("""
             SELECT customer
             FROM Customer customer

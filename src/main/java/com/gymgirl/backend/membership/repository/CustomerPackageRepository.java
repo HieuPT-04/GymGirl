@@ -8,6 +8,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 public interface CustomerPackageRepository
         extends JpaRepository<CustomerPackage, UUID> {
@@ -21,5 +26,17 @@ public interface CustomerPackageRepository
     boolean existsByCustomerIdAndStatusIn(
             UUID customerId,
             Collection<CustomerPackageStatus> statuses
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT customerPackage
+            FROM CustomerPackage customerPackage
+            WHERE customerPackage.customerId = :customerId
+              AND customerPackage.status = :status
+            """)
+    Optional<CustomerPackage> findCurrentForUpdate(
+            @Param("customerId") UUID customerId,
+            @Param("status") CustomerPackageStatus status
     );
 }
