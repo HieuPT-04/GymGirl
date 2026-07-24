@@ -1,5 +1,6 @@
 package com.gymgirl.backend.outbox.service;
 
+import com.gymgirl.backend.observability.SchedulerMonitor;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
 public class OutboxScheduledJob {
 
     private final OutboxWorker outboxWorker;
+    private final SchedulerMonitor schedulerMonitor;
 
     @Scheduled(
             fixedDelayString = "${app.scheduler.outbox-poll-ms:5000}",
@@ -20,6 +22,9 @@ public class OutboxScheduledJob {
             lockAtMostFor = "PT5M"
     )
     public void deliverNotifications() {
-        outboxWorker.processBatch();
+        schedulerMonitor.run(
+                "outbox_notification_delivery",
+                outboxWorker::processBatch
+        );
     }
 }

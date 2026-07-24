@@ -1,6 +1,7 @@
 package com.gymgirl.backend.schedule.service;
 
 import com.gymgirl.backend.access.service.AccessControlService;
+import com.gymgirl.backend.observability.SchedulerMonitor;
 import com.gymgirl.backend.schedule.dto.response.ScheduleWeekResponse;
 import com.gymgirl.backend.schedule.dto.response.CurrentNextScheduleWeeksResponse;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
@@ -26,6 +27,7 @@ public class ScheduleWeekService {
     private final ScheduleWeekRepository scheduleWeekRepository;
     private final AccessControlService accessControlService;
     private final ScheduleWeekLifecycle lifecycle;
+    private final SchedulerMonitor schedulerMonitor;
     private final ScheduleWeekMapper mapper;
     private final Clock clock;
 
@@ -113,14 +115,16 @@ public class ScheduleWeekService {
     )
     @Transactional
     public void synchronizeAll() {
-        Instant now = clock.instant();
-        LocalDate currentWeek = lifecycle.currentWeekStart(now);
-        for (UUID branchId : scheduleWeekRepository.findActiveBranchIds()) {
-            synchronize(branchId, currentWeek, now);
-            synchronize(branchId, currentWeek.plusWeeks(1), now);
-        }
-        scheduleWeekRepository.findAllByOrderByWeekStartAsc()
-                .forEach(scheduleWeek -> synchronize(scheduleWeek, now));
+        schedulerMonitor.run("schedule_week_synchronization", () -> {
+            Instant now = clock.instant();
+            LocalDate currentWeek = lifecycle.currentWeekStart(now);
+            for (UUID branchId : scheduleWeekRepository.findActiveBranchIds()) {
+                synchronize(branchId, currentWeek, now);
+                synchronize(branchId, currentWeek.plusWeeks(1), now);
+            }
+            scheduleWeekRepository.findAllByOrderByWeekStartAsc()
+                    .forEach(scheduleWeek -> synchronize(scheduleWeek, now));
+        });
     }
 
     private ScheduleWeek synchronize(UUID branchId, LocalDate weekStart, Instant now) {

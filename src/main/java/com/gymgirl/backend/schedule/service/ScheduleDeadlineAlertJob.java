@@ -1,5 +1,6 @@
 package com.gymgirl.backend.schedule.service;
 
+import com.gymgirl.backend.observability.SchedulerMonitor;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class ScheduleDeadlineAlertJob {
 
     private final ScheduleDeadlineAlertService alertService;
+    private final SchedulerMonitor schedulerMonitor;
     private final Clock clock;
 
     @Scheduled(
@@ -22,7 +24,13 @@ public class ScheduleDeadlineAlertJob {
             lockAtMostFor = "PT5M"
     )
     public void alertAt20() {
-        alertService.createUnpublishedAlerts(clock.instant(), "20:00");
+        schedulerMonitor.run(
+                "schedule_publish_alert_20",
+                () -> alertService.createUnpublishedAlerts(
+                        clock.instant(),
+                        "20:00"
+                )
+        );
     }
 
     @Scheduled(
@@ -34,6 +42,12 @@ public class ScheduleDeadlineAlertJob {
             lockAtMostFor = "PT5M"
     )
     public void alertAt2130() {
-        alertService.createUnpublishedAlerts(clock.instant(), "21:30");
+        schedulerMonitor.run(
+                "schedule_publish_alert_2130",
+                () -> alertService.createUnpublishedAlerts(
+                        clock.instant(),
+                        "21:30"
+                )
+        );
     }
 }

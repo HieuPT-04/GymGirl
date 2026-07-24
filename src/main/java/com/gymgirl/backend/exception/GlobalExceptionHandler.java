@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -102,6 +103,23 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.ACCESS_DENIED;
+        RequestLogContext.setErrorCode(request, errorCode);
+        ApiResponse<Void> response = ApiResponse.error(
+                errorCode,
+                errorCode.getMessage(),
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
+        );
+        return ResponseEntity.status(errorCode.getStatus()).body(response);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    ResponseEntity<ApiResponse<Void>> handleNoResourceFound(
+            NoResourceFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.RESOURCE_NOT_FOUND;
         RequestLogContext.setErrorCode(request, errorCode);
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,

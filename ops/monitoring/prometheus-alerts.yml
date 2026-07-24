@@ -1,0 +1,40 @@
+groups:
+  - name: gym-girl-backend
+    rules:
+      - alert: GymGirlBackendDown
+        expr: up{job="gym-girl-be"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Gym Girl Backend không được Prometheus scrape
+
+      - alert: GymGirlApi5xx
+        expr: increase(gymgirl_api_server_errors_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: API Gym Girl phát sinh nhiều lỗi 5xx
+
+      - alert: GymGirlDatabaseDown
+        expr: gymgirl_database_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Gym Girl Backend không kết nối được PostgreSQL
+
+      - alert: GymGirlSchedulerFailure
+        expr: increase(gymgirl_scheduler_executions_total{result="failure"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Scheduler Gym Girl vừa chạy lỗi
+
+      - alert: GymGirlNotificationFailure
+        expr: increase(gymgirl_notification_deliveries_total{result="failure"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Gửi thông báo Gym Girl vừa thất bại

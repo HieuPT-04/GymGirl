@@ -1,5 +1,6 @@
 package com.gymgirl.backend.reminder.service;
 
+import com.gymgirl.backend.observability.SchedulerMonitor;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class ClassReminderScheduledJob {
 
     private final ClassReminderService classReminderService;
+    private final SchedulerMonitor schedulerMonitor;
     private final Clock clock;
 
     @Scheduled(
@@ -22,6 +24,9 @@ public class ClassReminderScheduledJob {
             lockAtMostFor = "PT50S"
     )
     public void createReminders() {
-        classReminderService.createDueReminders(clock.instant());
+        schedulerMonitor.run(
+                "class_reminder_generation",
+                () -> classReminderService.createDueReminders(clock.instant())
+        );
     }
 }
