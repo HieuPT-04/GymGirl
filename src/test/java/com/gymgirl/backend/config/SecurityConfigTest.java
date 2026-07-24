@@ -44,10 +44,13 @@ class SecurityConfigTest {
 
     @Test
     void rejectsAnonymousPrivateRequestWithJsonResponse() throws Exception {
-        mockMvc.perform(get("/test/private"))
+        mockMvc.perform(get("/test/private").header("X-Request-ID", "request-123"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
-                .andExpect(jsonPath("$.path").value("/test/private"));
+                .andExpect(jsonPath("$.path").value("/test/private"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.requestId").value("request-123"))
+                .andExpect(header().string("X-Request-ID", "request-123"));
     }
 
     @Test

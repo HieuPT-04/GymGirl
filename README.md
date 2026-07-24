@@ -94,7 +94,9 @@ com.gymgirl.backend
 │   ├── repository
 │   └── service
 ├── common
-│   └── mapper
+│   ├── api
+│   ├── mapper
+│   └── util
 ├── config
 ├── exception
 └── security
@@ -105,6 +107,16 @@ Feature mới tiếp tục cùng quy ước, ví dụ
 `record`; service dùng constructor injection do Lombok sinh; JPA Entity không
 dùng `@Data`. Mapping Entity ↔ DTO dùng MapStruct với cấu hình báo lỗi khi bỏ
 sót target field.
+
+## Quy ước API
+
+- API chỉ nhận request DTO và trả response DTO; không expose JPA Entity.
+- Error response dùng chung các trường `timestamp`, `status`, `code`,
+  `message`, `path`, `requestId` và `fieldErrors` khi validation thất bại.
+- Client có thể gửi `X-Request-ID`; nếu thiếu hoặc dài quá 100 ký tự, backend
+  tự sinh UUID.
+- Tham số `size` của API phân trang được giới hạn tối đa 100.
+- Tiền VND dùng `long`; số đo cơ thể dùng `BigDecimal`.
 
 ## Quy tắc triển khai
 

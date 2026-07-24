@@ -7,7 +7,7 @@ import com.gymgirl.backend.auth.dto.request.RefreshTokenRequest;
 import com.gymgirl.backend.auth.dto.response.OtpChallengeResponse;
 import com.gymgirl.backend.auth.dto.response.TokenResponse;
 import com.gymgirl.backend.auth.service.AuthService;
-import com.gymgirl.backend.common.ApiResponse;
+import com.gymgirl.backend.common.api.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;

@@ -1,4 +1,4 @@
-package com.gymgirl.backend.common;
+package com.gymgirl.backend.common.api;
 
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;

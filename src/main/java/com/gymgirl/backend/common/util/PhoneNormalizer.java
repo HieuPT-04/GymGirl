@@ -1,4 +1,4 @@
-package com.gymgirl.backend.common;
+package com.gymgirl.backend.common.util;
 
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;

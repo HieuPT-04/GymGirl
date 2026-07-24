@@ -2,7 +2,7 @@ package com.gymgirl.backend.auth.controller;
 
 import com.gymgirl.backend.auth.dto.response.MeResponse;
 import com.gymgirl.backend.auth.service.AuthService;
-import com.gymgirl.backend.common.ApiResponse;
+import com.gymgirl.backend.common.api.ApiResponse;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
