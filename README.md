@@ -19,7 +19,6 @@ Java 17 được chọn vì máy hiện tại đang có Java 17 và tài liệu 
 ## Chạy local
 
 ```bash
-cp .env.example .env
 docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
