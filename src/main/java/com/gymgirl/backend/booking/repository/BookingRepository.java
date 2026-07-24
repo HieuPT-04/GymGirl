@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -35,6 +37,22 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     );
 
     long countByClassSessionId(UUID classSessionId);
+
+    long countByClassSessionIdAndStatusIn(
+            UUID classSessionId,
+            Collection<BookingStatus> statuses
+    );
+
+    boolean existsByCustomerIdAndStatusInAndStartsAtGreaterThanEqualAndStartsAtLessThan(
+            UUID customerId,
+            Collection<BookingStatus> statuses,
+            Instant dayStartsAt,
+            Instant nextDayStartsAt
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select booking from Booking booking where booking.id = :id")
+    java.util.Optional<Booking> findByIdForUpdate(@Param("id") UUID id);
 
     @Query(value = """
             SELECT

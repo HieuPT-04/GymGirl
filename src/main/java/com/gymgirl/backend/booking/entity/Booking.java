@@ -91,4 +91,9 @@ public class Booking {
         this.status = BookingStatus.ASSIGNED;
         this.updatedAt = now;
     }
+
+    public void cancel(Instant now) {
+        this.status = BookingStatus.CANCELLED;
+        this.updatedAt = now;
+    }
 }

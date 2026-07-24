@@ -297,8 +297,16 @@ thái theo thời gian; chạy lại không tạo bản ghi trùng.
 
 USER gửi `startsAt` qua `POST /me/bookings`; backend tự lấy khách, chi nhánh
 và loại gói ACTIVE. Ca dài một giờ, bắt đầu đúng giờ từ 07:00 đến 21:00 và
-chỉ nhận khi tuần ở `CUSTOMER_BOOKING_OPEN`. `GET /me/bookings` chỉ trả lịch
-của tài khoản hiện tại.
+nhận đăng ký ban đầu khi tuần ở `CUSTOMER_BOOKING_OPEN`. Sau publish, request
+chỉ thành công khi một lớp đúng loại gói còn chỗ; backend khóa lớp trong
+transaction nên hai khách không thể cùng chiếm chỗ cuối. `GET /me/bookings`
+chỉ trả lịch của tài khoản hiện tại.
+
+`DELETE /me/bookings/{id}` hủy booking `REGISTERED`/`ASSIGNED` trước giờ tập
+ít nhất 60 phút và trả chỗ ngay, không có waitlist trong v1. Mỗi khách chỉ có
+một booking hoạt động trong một ngày theo `Asia/Ho_Chi_Minh`;
+`CANCELLED`/`NO_SHOW` cho phép đăng ký lại, còn `CHECKED_IN`/`COMPLETED` vẫn
+chặn ca khác trong ngày.
 
 Admin gọi
 `GET /booking-demands?branchId=...&scheduleWeekId=...` để xem nhu cầu tách

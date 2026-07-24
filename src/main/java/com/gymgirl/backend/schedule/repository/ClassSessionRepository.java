@@ -1,10 +1,14 @@
 package com.gymgirl.backend.schedule.repository;
 
 import com.gymgirl.backend.schedule.entity.ClassSession;
+import com.gymgirl.backend.schedule.model.ClassSessionStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -68,4 +72,14 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
             @Param("planCode") String planCode,
             @Param("planCapacity") int planCapacity
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<ClassSession>
+            findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndCapacityAndStatusInOrderByCreatedAtAsc(
+                    UUID scheduleWeekId,
+                    Instant startsAt,
+                    String planCode,
+                    int capacity,
+                    Collection<ClassSessionStatus> statuses
+            );
 }

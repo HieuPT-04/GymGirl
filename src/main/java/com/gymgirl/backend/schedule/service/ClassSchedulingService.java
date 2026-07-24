@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +41,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ClassSchedulingService {
+
+    private static final EnumSet<BookingStatus> OCCUPYING_STATUSES =
+            EnumSet.of(
+                    BookingStatus.ASSIGNED,
+                    BookingStatus.CHECKED_IN,
+                    BookingStatus.COMPLETED
+            );
 
     private final ScheduleWeekRepository scheduleWeekRepository;
     private final ClassSessionRepository classSessionRepository;
@@ -398,7 +406,10 @@ public class ClassSchedulingService {
                 );
         int assigned = sessions.stream()
                 .mapToInt(session -> Math.toIntExact(
-                        bookingRepository.countByClassSessionId(session.getId())
+                        bookingRepository.countByClassSessionIdAndStatusIn(
+                                session.getId(),
+                                OCCUPYING_STATUSES
+                        )
                 ))
                 .sum();
         return new PublishScheduleResponse(
@@ -421,7 +432,10 @@ public class ClassSchedulingService {
                 session.getStartsAt(),
                 session.getEndsAt(),
                 session.getStatus(),
-                bookingRepository.countByClassSessionId(session.getId())
+                bookingRepository.countByClassSessionIdAndStatusIn(
+                        session.getId(),
+                        OCCUPYING_STATUSES
+                )
         );
     }
 

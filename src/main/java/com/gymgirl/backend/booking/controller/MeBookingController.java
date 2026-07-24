@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +44,17 @@ public class MeBookingController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ApiResponse.success(bookingService.listMine(actorId(jwt)));
+    }
+
+    @DeleteMapping("/{bookingId}")
+    public ApiResponse<BookingResponse> cancel(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID bookingId
+    ) {
+        return ApiResponse.success(
+                "Hủy lịch thành công",
+                bookingService.cancel(actorId(jwt), bookingId)
+        );
     }
 
     private UUID actorId(Jwt jwt) {

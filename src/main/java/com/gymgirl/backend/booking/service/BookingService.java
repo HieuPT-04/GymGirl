@@ -19,7 +19,11 @@ import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
+import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
+import com.gymgirl.backend.schedule.model.ClassSessionStatus;
+import com.gymgirl.backend.schedule.model.ScheduleWeekStatus;
+import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.service.ScheduleWeekLifecycle;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
@@ -48,6 +52,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final CustomerRepository customerRepository;
     private final CustomerPackageRepository customerPackageRepository;
+    private final ClassSessionRepository classSessionRepository;
     private final ScheduleWeekService scheduleWeekService;
     private final AccessControlService accessControlService;
     private final BookingMapper bookingMapper;
@@ -73,29 +78,50 @@ public class BookingService {
 
         Instant now = clock.instant();
         validateSlot(request.startsAt(), now);
-        ScheduleWeek scheduleWeek = scheduleWeekService.requireCustomerBookingOpen(
-                customerPackage.getBranchId(),
-                request.startsAt(),
-                now
-        );
-        Instant endsAt = request.startsAt().plus(1, ChronoUnit.HOURS);
+        var localDate = request.startsAt()
+                .atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toLocalDate();
+        Instant dayStartsAt = localDate
+                .atStartOfDay(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toInstant();
         if (bookingRepository
-                .existsByCustomerIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThan(
+                .existsByCustomerIdAndStatusInAndStartsAtGreaterThanEqualAndStartsAtLessThan(
                         customer.getId(),
                         ACTIVE_BOOKING_STATUSES,
-                        endsAt,
-                        request.startsAt()
+                        dayStartsAt,
+                        dayStartsAt.plus(1, ChronoUnit.DAYS)
                 )) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Khách đã có lịch trùng ca");
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Khách đã có một lịch tập trong ngày"
+            );
         }
 
-        Booking booking = bookingRepository.save(new Booking(
+        ScheduleWeek scheduleWeek = scheduleWeekService.resolveWeek(
+                customerPackage.getBranchId(),
+                localDate.with(java.time.DayOfWeek.MONDAY),
+                now
+        );
+        if (scheduleWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN
+                && scheduleWeek.getStatus() != ScheduleWeekStatus.PUBLISHED
+                && scheduleWeek.getStatus() != ScheduleWeekStatus.IN_PROGRESS) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Tuần này chưa mở hoặc đã khóa đăng ký"
+            );
+        }
+
+        Booking booking = new Booking(
                 UUID.randomUUID(),
                 scheduleWeek,
                 customerPackage,
                 request.startsAt(),
                 now
-        ));
+        );
+        if (scheduleWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN) {
+            assignPublishedSlot(booking, customerPackage);
+        }
+        bookingRepository.save(booking);
         BookingResponse response = bookingMapper.toResponse(booking);
         auditLogService.append(new AuditEvent(
                 actorId,
@@ -104,6 +130,48 @@ public class BookingService {
                 "Booking",
                 booking.getId().toString(),
                 null,
+                objectMapper.valueToTree(response),
+                null
+        ));
+        return response;
+    }
+
+    @Transactional
+    public BookingResponse cancel(UUID actorId, UUID bookingId) {
+        accessControlService.requireRole(actorId, RoleCode.USER);
+        Customer customer = customerRepository.findByUserAccountId(actorId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (!booking.getCustomerId().equals(customer.getId())) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
+        if (booking.getStatus() != BookingStatus.REGISTERED
+                && booking.getStatus() != BookingStatus.ASSIGNED) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Trạng thái booking không cho phép hủy"
+            );
+        }
+        Instant now = clock.instant();
+        if (booking.getStartsAt().isBefore(
+                now.plus(bookingProperties.lockMinutes(), ChronoUnit.MINUTES)
+        )) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Ca tập đã khóa hủy"
+            );
+        }
+        BookingResponse before = bookingMapper.toResponse(booking);
+        booking.cancel(now);
+        BookingResponse response = bookingMapper.toResponse(booking);
+        auditLogService.append(new AuditEvent(
+                actorId,
+                booking.getBranchId(),
+                "BOOKING_CANCELLED",
+                "Booking",
+                booking.getId().toString(),
+                objectMapper.valueToTree(before),
                 objectMapper.valueToTree(response),
                 null
         ));
@@ -141,5 +209,41 @@ public class BookingService {
                     "Ca tập phải bắt đầu đúng giờ từ 07:00 đến 21:00"
             );
         }
+    }
+
+    private void assignPublishedSlot(
+            Booking booking,
+            CustomerPackage customerPackage
+    ) {
+        List<ClassSession> sessions = classSessionRepository
+                .findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndCapacityAndStatusInOrderByCreatedAtAsc(
+                        booking.getScheduleWeekId(),
+                        booking.getStartsAt(),
+                        customerPackage.getPlanCode(),
+                        customerPackage.getCapacity(),
+                        EnumSet.of(
+                                ClassSessionStatus.PUBLISHED,
+                                ClassSessionStatus.IN_PROGRESS
+                        )
+                );
+        for (ClassSession session : sessions) {
+            long occupied = bookingRepository
+                    .countByClassSessionIdAndStatusIn(
+                            session.getId(),
+                            EnumSet.of(
+                                    BookingStatus.ASSIGNED,
+                                    BookingStatus.CHECKED_IN,
+                                    BookingStatus.COMPLETED
+                            )
+                    );
+            if (occupied < session.getCapacity()) {
+                booking.assignTo(session.getId(), clock.instant());
+                return;
+            }
+        }
+        throw new AppException(
+                ErrorCode.INVALID_REQUEST,
+                "Ca tập đã đủ chỗ"
+        );
     }
 }
