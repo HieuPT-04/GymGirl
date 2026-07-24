@@ -1,8 +1,6 @@
 spring:
   application:
     name: gym-girl-be
-  profiles:
-    default: dev
   jackson:
     time-zone: UTC
   jpa:

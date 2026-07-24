@@ -21,7 +21,7 @@ Java 17 được chọn vì máy hiện tại đang có Java 17 và tài liệu 
 ```bash
 cp .env.example .env
 docker compose up -d postgres
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 Health check:
@@ -30,17 +30,22 @@ Health check:
 curl http://localhost:8080/actuator/health
 ```
 
-## Dữ liệu seed môi trường dev
+Không có profile mặc định. Mỗi môi trường phải chọn profile rõ ràng; production
+chạy với `SPRING_PROFILES_ACTIVE=prod`.
+
+## Dữ liệu hệ thống và seed môi trường dev
+
+Flyway luôn tạo ba role `USER`, `PT`, `ADMIN` và các permission nền tảng ở mọi
+môi trường. Đây là dữ liệu tham chiếu mà nghiệp vụ cần để hoạt động, không chứa
+tài khoản hoặc secret.
 
 Khi chạy profile `dev`, Flyway tạo:
 
 - Chi nhánh mặc định: `DEFAULT`
-- Role: `USER`, `PT`, `ADMIN`
-- Permission Admin: `MANAGE_BRANCHES`, `MANAGE_ADMINS`, `VIEW_ALL_BRANCHES`
 - Số điện thoại Admin dev: `0900000000`
 
-Seed dev được đặt riêng trong `db/dev-migration` và không chạy với profile
-`prod`.
+Chi nhánh và Admin mẫu được đặt riêng trong `db/dev-migration`, không chạy với
+profile `prod`.
 
 ## Đăng nhập bằng OTP
 
