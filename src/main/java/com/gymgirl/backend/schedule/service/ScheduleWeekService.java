@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -104,6 +105,11 @@ public class ScheduleWeekService {
     @Scheduled(
             fixedDelayString = "${app.scheduler.schedule-week-refresh-ms:900000}",
             initialDelayString = "${app.scheduler.schedule-week-initial-delay-ms:60000}"
+    )
+    @SchedulerLock(
+            name = "scheduleWeekSynchronization",
+            lockAtMostFor = "PT10M",
+            lockAtLeastFor = "PT5S"
     )
     @Transactional
     public void synchronizeAll() {
