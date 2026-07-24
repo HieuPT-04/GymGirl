@@ -235,16 +235,48 @@ class BookingCapacityIntegrationTest {
         ).path("data").path("id").asText();
         assertThat(statusOf(originalBookingId)).isEqualTo("CANCELLED");
 
-        mockMvc.perform(patch(
-                                "/me/bookings/{id}/reschedule",
-                                originalBookingId
-                        )
-                        .with(jwtFor(rescheduleCustomer.accountId()))
-                        .header("Idempotency-Key", "reschedule-success")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingBody(FREE_TARGET_SLOT)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(movedId));
+        var rescheduleExecutor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<MvcResult> repeatedReschedule = () -> mockMvc.perform(patch(
+                                    "/me/bookings/{id}/reschedule",
+                                    originalBookingId
+                            )
+                            .with(jwtFor(rescheduleCustomer.accountId()))
+                            .header("Idempotency-Key", "reschedule-success")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(bookingBody(FREE_TARGET_SLOT)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            List<MvcResult> repeatedResults = rescheduleExecutor.invokeAll(List.of(
+                            repeatedReschedule,
+                            repeatedReschedule
+                    ))
+                    .stream()
+                    .map(future -> {
+                        try {
+                            return future.get();
+                        } catch (Exception exception) {
+                            throw new AssertionError(exception);
+                        }
+                    })
+                    .toList();
+            assertThat(repeatedResults)
+                    .allSatisfy(result -> {
+                        try {
+                            assertThat(objectMapper.readTree(
+                                            result.getResponse()
+                                                    .getContentAsByteArray()
+                                    )
+                                    .path("data")
+                                    .path("id")
+                                    .asText()).isEqualTo(movedId);
+                        } catch (Exception exception) {
+                            throw new AssertionError(exception);
+                        }
+                    });
+        } finally {
+            rescheduleExecutor.shutdownNow();
+        }
         assertThat(count(
                 "SELECT COUNT(*) FROM booking_reschedule_requests "
                         + "WHERE original_booking_id = ?",
