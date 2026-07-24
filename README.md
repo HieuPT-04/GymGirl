@@ -145,6 +145,14 @@ com.gymgirl.backend
 │   ├── repository
 │   └── service
 ├── observability
+├── schedule
+│   ├── controller
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 └── security
 ```
 
@@ -240,6 +248,31 @@ nghỉ trùng nhau bị từ chối.
 
 Lịch nghỉ được phép giao với lịch rảnh và có ý nghĩa PT không khả dụng trong
 phần giao nhau. Quy tắc cửa sổ PT gửi lịch tuần sau sẽ được bổ sung ở T26.
+
+## Chu kỳ lịch tuần
+
+Mỗi `ScheduleWeek` thuộc một chi nhánh và đại diện cho tuần tập bắt đầu vào
+00:00 Thứ Hai. Backend lưu thời gian ở UTC nhưng tính toàn bộ mốc nghiệp vụ
+theo `Asia/Ho_Chi_Minh`.
+
+| Trạng thái | Khoảng thời gian |
+| --- | --- |
+| `PT_AVAILABILITY_OPEN` | Thứ Hai 00:00 đến Thứ Năm 22:00 của tuần trước |
+| `PREPARING_CUSTOMER_BOOKING` | Thứ Năm 22:00 đến Thứ Sáu 00:00 |
+| `CUSTOMER_BOOKING_OPEN` | Thứ Sáu 00:00 đến Chủ nhật 18:00 |
+| `SCHEDULING` | Từ Chủ nhật 18:00 đến khi Admin publish |
+| `PUBLISHED` | Đã publish và chưa bắt đầu tuần tập |
+| `IN_PROGRESS` | Trong tuần tập |
+| `COMPLETED` | Tuần tập đã kết thúc |
+
+`PLANNED` dùng cho tuần chưa tới cửa sổ PT gửi lịch. Trạng thái `PUBLISHED`
+không được job tự tạo vì bước publish còn phải kiểm tra đủ lớp và PT ở T13.
+Job chỉ tạo tuần hiện tại/tuần sau và đồng bộ các chuyển trạng thái theo thời
+gian; chạy lại không tạo bản ghi trùng.
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `GET` | `/schedule-weeks?branchId=...` | Admin xem tuần hiện tại và tuần sau |
 
 ## Logging và Audit
 

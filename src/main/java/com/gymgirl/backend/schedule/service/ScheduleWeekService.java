@@ -1,0 +1,86 @@
+package com.gymgirl.backend.schedule.service;
+
+import com.gymgirl.backend.access.service.AccessControlService;
+import com.gymgirl.backend.schedule.dto.response.ScheduleWeekResponse;
+import com.gymgirl.backend.schedule.entity.ScheduleWeek;
+import com.gymgirl.backend.schedule.mapper.ScheduleWeekMapper;
+import com.gymgirl.backend.schedule.model.ScheduleWeekStatus;
+import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ScheduleWeekService {
+
+    private final ScheduleWeekRepository scheduleWeekRepository;
+    private final AccessControlService accessControlService;
+    private final ScheduleWeekLifecycle lifecycle;
+    private final ScheduleWeekMapper mapper;
+    private final Clock clock;
+
+    @Transactional
+    public List<ScheduleWeekResponse> currentAndNext(UUID actorId, UUID branchId) {
+        accessControlService.requireAdminBranchAccess(actorId, branchId);
+        Instant now = clock.instant();
+        LocalDate currentWeek = lifecycle.currentWeekStart(now);
+        return List.of(
+                synchronize(branchId, currentWeek, now),
+                synchronize(branchId, currentWeek.plusWeeks(1), now)
+        ).stream().map(mapper::toResponse).toList();
+    }
+
+    @Scheduled(
+            fixedDelayString = "${app.scheduler.schedule-week-refresh-ms:900000}",
+            initialDelayString = "${app.scheduler.schedule-week-initial-delay-ms:60000}"
+    )
+    @Transactional
+    public void synchronizeAll() {
+        Instant now = clock.instant();
+        LocalDate currentWeek = lifecycle.currentWeekStart(now);
+        for (UUID branchId : scheduleWeekRepository.findActiveBranchIds()) {
+            synchronize(branchId, currentWeek, now);
+            synchronize(branchId, currentWeek.plusWeeks(1), now);
+        }
+        scheduleWeekRepository.findAllByOrderByWeekStartAsc()
+                .forEach(scheduleWeek -> synchronize(scheduleWeek, now));
+    }
+
+    private ScheduleWeek synchronize(UUID branchId, LocalDate weekStart, Instant now) {
+        ScheduleWeekStatus initialStatus = lifecycle.resolve(
+                weekStart,
+                ScheduleWeekStatus.PLANNED,
+                now
+        );
+        scheduleWeekRepository.insertIfAbsent(
+                UUID.randomUUID(),
+                branchId,
+                weekStart,
+                initialStatus.name(),
+                now
+        );
+        ScheduleWeek scheduleWeek = scheduleWeekRepository
+                .findByBranchIdAndWeekStart(branchId, weekStart)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Schedule week could not be initialized"
+                ));
+        synchronize(scheduleWeek, now);
+        return scheduleWeek;
+    }
+
+    private void synchronize(ScheduleWeek scheduleWeek, Instant now) {
+        ScheduleWeekStatus resolved = lifecycle.resolve(
+                scheduleWeek.getWeekStart(),
+                scheduleWeek.getStatus(),
+                now
+        );
+        scheduleWeek.synchronize(resolved, now);
+    }
+}
