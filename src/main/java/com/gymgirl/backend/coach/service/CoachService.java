@@ -13,6 +13,7 @@ import com.gymgirl.backend.coach.dto.request.CreateCoachAvailabilityRequest;
 import com.gymgirl.backend.coach.dto.request.CreateCoachLeaveRequest;
 import com.gymgirl.backend.coach.dto.request.CreateCoachRequest;
 import com.gymgirl.backend.coach.dto.request.UpdateCoachRequest;
+import com.gymgirl.backend.coach.dto.request.UpdateCoachAvailabilityRequest;
 import com.gymgirl.backend.coach.dto.response.CoachResponse;
 import com.gymgirl.backend.coach.dto.response.CoachTimeRangeResponse;
 import com.gymgirl.backend.coach.entity.Coach;
@@ -25,6 +26,7 @@ import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -44,6 +46,7 @@ public class CoachService {
     private final UserAccountRepository userAccountRepository;
     private final RoleRepository roleRepository;
     private final AccessControlService accessControlService;
+    private final ScheduleWeekService scheduleWeekService;
     private final CoachMapper coachMapper;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
@@ -127,6 +130,13 @@ public class CoachService {
     ) {
         Coach coach = accessibleCoach(actorId, coachId, true);
         requireValidRange(request.startsAt(), request.endsAt());
+        requireAvailabilityWindow(
+                actorId,
+                coach,
+                request.startsAt(),
+                request.endsAt(),
+                request.overrideReason()
+        );
         if (availabilityRepository
                 .existsByCoachIdAndStartsAtLessThanAndEndsAtGreaterThan(
                         coachId,
@@ -150,7 +160,73 @@ public class CoachService {
                 )
         );
         CoachTimeRangeResponse response = coachMapper.toResponse(availability);
-        audit(actorId, coach, "COACH_AVAILABILITY_CREATED", response);
+        audit(
+                actorId,
+                coach,
+                "COACH_AVAILABILITY_CREATED",
+                response,
+                normalizedReason(request.overrideReason())
+        );
+        return response;
+    }
+
+    @Transactional
+    public CoachTimeRangeResponse addOwnAvailability(
+            UUID actorId,
+            CreateCoachAvailabilityRequest request
+    ) {
+        Coach coach = coachRepository.findByUserAccountId(actorId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        return addAvailability(actorId, coach.getId(), request);
+    }
+
+    @Transactional
+    public CoachTimeRangeResponse updateAvailability(
+            UUID actorId,
+            UUID availabilityId,
+            UpdateCoachAvailabilityRequest request
+    ) {
+        CoachAvailability availability = availabilityRepository
+                .findById(availabilityId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        Coach coach = accessibleCoach(actorId, availability.getCoachId(), true);
+        requireValidRange(request.startsAt(), request.endsAt());
+        requireAvailabilityWindow(
+                actorId,
+                coach,
+                request.startsAt(),
+                request.endsAt(),
+                request.overrideReason()
+        );
+        if (availabilityRepository
+                .existsByCoachIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+                        coach.getId(),
+                        availabilityId,
+                        request.endsAt(),
+                        request.startsAt()
+                )) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Khoảng thời gian rảnh bị trùng"
+            );
+        }
+        CoachTimeRangeResponse before = coachMapper.toResponse(availability);
+        availability.update(
+                request.startsAt(),
+                request.endsAt(),
+                clock.instant()
+        );
+        CoachTimeRangeResponse response = coachMapper.toResponse(availability);
+        auditLogService.append(new AuditEvent(
+                actorId,
+                coach.getBranchId(),
+                "COACH_AVAILABILITY_UPDATED",
+                "CoachAvailability",
+                availabilityId.toString(),
+                objectMapper.valueToTree(before),
+                objectMapper.valueToTree(response),
+                normalizedReason(request.overrideReason())
+        ));
         return response;
     }
 
@@ -239,7 +315,45 @@ public class CoachService {
         }
     }
 
+    private void requireAvailabilityWindow(
+            UUID actorId,
+            Coach coach,
+            Instant startsAt,
+            Instant endsAt,
+            String overrideReason
+    ) {
+        boolean self = coach.getUserAccount().getId().equals(actorId);
+        boolean open = scheduleWeekService.isPtAvailabilityOpen(
+                coach.getBranchId(),
+                startsAt,
+                endsAt,
+                clock.instant()
+        );
+        if (self && !open) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Đã hết thời gian PT đăng ký lịch rảnh"
+            );
+        }
+        if (!self && !open && normalizedReason(overrideReason) == null) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Admin phải nhập lý do khi chỉnh lịch ngoài thời hạn"
+            );
+        }
+    }
+
     private void audit(UUID actorId, Coach coach, String action, Object state) {
+        audit(actorId, coach, action, state, null);
+    }
+
+    private void audit(
+            UUID actorId,
+            Coach coach,
+            String action,
+            Object state,
+            String reason
+    ) {
         auditLogService.append(new AuditEvent(
                 actorId,
                 coach.getBranchId(),
@@ -248,7 +362,11 @@ public class CoachService {
                 coach.getId().toString(),
                 null,
                 objectMapper.valueToTree(state),
-                null
+                reason
         ));
+    }
+
+    private String normalizedReason(String reason) {
+        return reason == null || reason.isBlank() ? null : reason.trim();
     }
 }

@@ -15,6 +15,7 @@ import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.coach.service.CoachService;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -50,6 +51,13 @@ class CoachServiceTest {
                         endsAt,
                         startsAt
                 )).thenReturn(true);
+        ScheduleWeekService scheduleWeekService = mock(ScheduleWeekService.class);
+        when(scheduleWeekService.isPtAvailabilityOpen(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()
+        )).thenReturn(true);
 
         CoachService service = new CoachService(
                 coachRepository,
@@ -58,6 +66,7 @@ class CoachServiceTest {
                 mock(UserAccountRepository.class),
                 mock(RoleRepository.class),
                 mock(AccessControlService.class),
+                scheduleWeekService,
                 mock(CoachMapper.class),
                 mock(AuditLogService.class),
                 new ObjectMapper(),

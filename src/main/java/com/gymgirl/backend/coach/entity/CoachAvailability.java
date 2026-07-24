@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -37,6 +38,12 @@ public class CoachAvailability {
     @Column(name = "created_at", nullable = false)
     Instant createdAt;
 
+    @Version
+    long version;
+
+    @Column(name = "updated_at", nullable = false)
+    Instant updatedAt;
+
     public CoachAvailability(
             UUID id,
             UUID coachId,
@@ -53,5 +60,12 @@ public class CoachAvailability {
         this.endsAt = endsAt;
         this.createdBy = createdBy;
         this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public void update(Instant startsAt, Instant endsAt, Instant now) {
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+        this.updatedAt = now;
     }
 }

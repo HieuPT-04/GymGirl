@@ -257,12 +257,16 @@ nghỉ trùng nhau bị từ chối.
 | `POST/GET` | `/coaches` | Admin tạo và liệt kê PT theo chi nhánh |
 | `PATCH` | `/coaches/{id}` | Admin cập nhật PT |
 | `GET` | `/me/coach` | PT xem hồ sơ của mình |
-| `POST` | `/coaches/{id}/availabilities` | PT/Admin thêm lịch rảnh |
+| `POST` | `/coach-availabilities` | PT thêm lịch rảnh của mình |
+| `PATCH` | `/coach-availabilities/{id}` | PT/Admin cập nhật lịch rảnh |
+| `POST` | `/coaches/{id}/availabilities` | Admin thêm lịch rảnh cho PT |
 | `POST` | `/coaches/{id}/leaves` | Admin ghi nhận lịch nghỉ |
 | `GET` | `/coaches/{id}/schedule` | Xem lịch rảnh và nghỉ theo khoảng |
 
 Lịch nghỉ được phép giao với lịch rảnh và có ý nghĩa PT không khả dụng trong
-phần giao nhau. Quy tắc cửa sổ PT gửi lịch tuần sau sẽ được bổ sung ở T26.
+phần giao nhau. PT chỉ gửi/sửa lịch tuần sau khi trạng thái tuần là
+`PT_AVAILABILITY_OPEN`; ngoài thời hạn chỉ Admin được override và bắt buộc
+nhập `overrideReason`.
 
 ## Chu kỳ lịch tuần
 

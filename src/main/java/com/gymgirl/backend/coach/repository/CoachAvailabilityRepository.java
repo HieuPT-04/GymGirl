@@ -15,6 +15,13 @@ public interface CoachAvailabilityRepository
             Instant startsAt
     );
 
+    boolean existsByCoachIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
+            UUID coachId,
+            UUID id,
+            Instant endsAt,
+            Instant startsAt
+    );
+
     List<CoachAvailability>
             findAllByCoachIdAndStartsAtLessThanAndEndsAtGreaterThanOrderByStartsAtAsc(
                     UUID coachId,

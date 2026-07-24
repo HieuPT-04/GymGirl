@@ -2,11 +2,18 @@ package com.gymgirl.backend.coach;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -19,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
+@Import(CoachIntegrationTest.FixedClockConfig.class)
 @Testcontainers
 class CoachIntegrationTest {
 
@@ -82,19 +91,59 @@ class CoachIntegrationTest {
                   "endsAt": "2026-07-27T12:00:00Z"
                 }
                 """;
-        mockMvc.perform(post("/coaches/{id}/availabilities", coachId)
+        MvcResult availabilityResult = mockMvc.perform(post("/coach-availabilities")
                         .with(jwtFor(accountId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(availability))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.type").value("AVAILABLE"));
+                .andExpect(jsonPath("$.data.type").value("AVAILABLE"))
+                .andReturn();
+        UUID availabilityId = UUID.fromString(
+                response(availabilityResult).path("data").path("id").asText()
+        );
 
-        mockMvc.perform(post("/coaches/{id}/availabilities", coachId)
+        mockMvc.perform(post("/coach-availabilities")
                         .with(jwtFor(accountId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(availability))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        mockMvc.perform(patch("/coach-availabilities/{id}", availabilityId)
+                        .with(jwtFor(accountId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "startsAt": "2026-07-27T12:00:00Z",
+                                  "endsAt": "2026-07-27T13:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.startsAt")
+                        .value("2026-07-27T12:00:00Z"));
+
+        mockMvc.perform(post("/coaches/{id}/availabilities", coachId)
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "startsAt": "2026-08-03T11:00:00Z",
+                                  "endsAt": "2026-08-03T12:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/coaches/{id}/availabilities", coachId)
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "startsAt": "2026-08-03T11:00:00Z",
+                                  "endsAt": "2026-08-03T12:00:00Z",
+                                  "overrideReason": "PT báo lịch trễ cho Admin"
+                                }
+                                """))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(post("/coaches/{id}/leaves", coachId)
                         .with(adminJwt())
@@ -129,5 +178,18 @@ class CoachIntegrationTest {
             UUID accountId
     ) {
         return jwt().jwt(token -> token.subject(accountId.toString()));
+    }
+
+    @TestConfiguration
+    static class FixedClockConfig {
+
+        @Bean
+        @Primary
+        Clock coachTestClock() {
+            return Clock.fixed(
+                    Instant.parse("2026-07-20T01:00:00Z"),
+                    ZoneOffset.UTC
+            );
+        }
     }
 }

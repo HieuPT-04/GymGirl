@@ -59,6 +59,29 @@ public class ScheduleWeekService {
         return scheduleWeek;
     }
 
+    @Transactional
+    public boolean isPtAvailabilityOpen(
+            UUID branchId,
+            Instant startsAt,
+            Instant endsAt,
+            Instant now
+    ) {
+        var startsDate = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toLocalDate();
+        var endsDate = endsAt.minusNanos(1)
+                .atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toLocalDate();
+        LocalDate weekStart = startsDate.with(java.time.DayOfWeek.MONDAY);
+        if (!endsDate.with(java.time.DayOfWeek.MONDAY).equals(weekStart)) {
+            throw new com.gymgirl.backend.exception.AppException(
+                    com.gymgirl.backend.exception.ErrorCode.INVALID_REQUEST,
+                    "Lịch rảnh phải nằm trong cùng một tuần"
+            );
+        }
+        return synchronize(branchId, weekStart, now).getStatus()
+                == ScheduleWeekStatus.PT_AVAILABILITY_OPEN;
+    }
+
     @Scheduled(
             fixedDelayString = "${app.scheduler.schedule-week-refresh-ms:900000}",
             initialDelayString = "${app.scheduler.schedule-week-initial-delay-ms:60000}"
