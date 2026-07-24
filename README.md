@@ -106,6 +106,15 @@ com.gymgirl.backend
 │   ├── model
 │   ├── repository
 │   └── service
+├── coach
+│   ├── controller
+│   ├── dto/request
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── model
+│   ├── repository
+│   └── service
 ├── access
 │   ├── entity
 │   ├── model
@@ -210,6 +219,25 @@ gói hiện hành.
 Số đo lưu bằng `BigDecimal`: chiều cao, cân nặng, tỷ lệ mỡ, khối lượng cơ, mỡ
 nội tạng và các vòng ngực/eo/bụng/mông/đùi/tay. BMI không lưu trong database;
 Backend tính từ chiều cao và cân nặng khi trả response.
+
+## Quản lý PT và thời gian khả dụng
+
+Admin tạo PT bằng số điện thoại, chọn `FULL_TIME` hoặc `PART_TIME`, cập nhật
+trạng thái và quản lý lịch nghỉ. PT đăng nhập OTP bằng UserAccount role `PT`,
+xem hồ sơ của mình và gửi khoảng thời gian rảnh; các khoảng rảnh hoặc khoảng
+nghỉ trùng nhau bị từ chối.
+
+| Method | Endpoint | Mục đích |
+| --- | --- | --- |
+| `POST/GET` | `/coaches` | Admin tạo và liệt kê PT theo chi nhánh |
+| `PATCH` | `/coaches/{id}` | Admin cập nhật PT |
+| `GET` | `/me/coach` | PT xem hồ sơ của mình |
+| `POST` | `/coaches/{id}/availabilities` | PT/Admin thêm lịch rảnh |
+| `POST` | `/coaches/{id}/leaves` | Admin ghi nhận lịch nghỉ |
+| `GET` | `/coaches/{id}/schedule` | Xem lịch rảnh và nghỉ theo khoảng |
+
+Lịch nghỉ được phép giao với lịch rảnh và có ý nghĩa PT không khả dụng trong
+phần giao nhau. Quy tắc cửa sổ PT gửi lịch tuần sau sẽ được bổ sung ở T26.
 
 ## Logging và Audit
 

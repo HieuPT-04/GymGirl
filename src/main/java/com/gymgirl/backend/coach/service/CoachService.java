@@ -1,0 +1,254 @@
+package com.gymgirl.backend.coach.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gymgirl.backend.access.model.RoleCode;
+import com.gymgirl.backend.access.service.AccessControlService;
+import com.gymgirl.backend.audit.model.AuditEvent;
+import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.auth.entity.Role;
+import com.gymgirl.backend.auth.entity.UserAccount;
+import com.gymgirl.backend.auth.repository.RoleRepository;
+import com.gymgirl.backend.auth.repository.UserAccountRepository;
+import com.gymgirl.backend.coach.dto.request.CreateCoachAvailabilityRequest;
+import com.gymgirl.backend.coach.dto.request.CreateCoachLeaveRequest;
+import com.gymgirl.backend.coach.dto.request.CreateCoachRequest;
+import com.gymgirl.backend.coach.dto.request.UpdateCoachRequest;
+import com.gymgirl.backend.coach.dto.response.CoachResponse;
+import com.gymgirl.backend.coach.dto.response.CoachTimeRangeResponse;
+import com.gymgirl.backend.coach.entity.Coach;
+import com.gymgirl.backend.coach.entity.CoachAvailability;
+import com.gymgirl.backend.coach.entity.CoachLeave;
+import com.gymgirl.backend.coach.mapper.CoachMapper;
+import com.gymgirl.backend.coach.repository.CoachAvailabilityRepository;
+import com.gymgirl.backend.coach.repository.CoachLeaveRepository;
+import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.common.util.PhoneNormalizer;
+import com.gymgirl.backend.exception.AppException;
+import com.gymgirl.backend.exception.ErrorCode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class CoachService {
+
+    private final CoachRepository coachRepository;
+    private final CoachAvailabilityRepository availabilityRepository;
+    private final CoachLeaveRepository leaveRepository;
+    private final UserAccountRepository userAccountRepository;
+    private final RoleRepository roleRepository;
+    private final AccessControlService accessControlService;
+    private final CoachMapper coachMapper;
+    private final AuditLogService auditLogService;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    @Transactional
+    public CoachResponse create(UUID actorId, CreateCoachRequest request) {
+        accessControlService.requireAdminBranchAccess(actorId, request.branchId());
+        String phone = PhoneNormalizer.normalizeVietnamesePhone(request.phone());
+        if (userAccountRepository.existsByNormalizedPhone(phone)) {
+            throw new AppException(ErrorCode.PHONE_ALREADY_REGISTERED);
+        }
+        Role role = roleRepository.findByCode(RoleCode.PT.name())
+                .orElseThrow(() -> new IllegalStateException("PT role is not configured"));
+        UserAccount account = userAccountRepository.save(
+                new UserAccount(UUID.randomUUID(), phone, role)
+        );
+        Instant now = clock.instant();
+        Coach coach = coachRepository.save(new Coach(
+                UUID.randomUUID(),
+                account,
+                request.branchId(),
+                request.fullName().trim(),
+                request.employmentType(),
+                now
+        ));
+        CoachResponse response = coachMapper.toResponse(coach);
+        audit(actorId, coach, "COACH_CREATED", response);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CoachResponse> list(UUID actorId, UUID branchId) {
+        accessControlService.requireAdminBranchAccess(actorId, branchId);
+        return coachRepository.findAllByBranchIdOrderByFullNameAsc(branchId)
+                .stream()
+                .map(coachMapper::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public CoachResponse update(
+            UUID actorId,
+            UUID coachId,
+            UpdateCoachRequest request
+    ) {
+        Coach coach = coachRepository.findById(coachId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        accessControlService.requireAdminBranchAccess(actorId, coach.getBranchId());
+        if (request.fullName() == null
+                && request.employmentType() == null
+                && request.status() == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        if (request.fullName() != null && request.fullName().isBlank()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        coach.update(
+                request.fullName() == null ? null : request.fullName().trim(),
+                request.employmentType(),
+                request.status(),
+                clock.instant()
+        );
+        CoachResponse response = coachMapper.toResponse(coach);
+        audit(actorId, coach, "COACH_UPDATED", response);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public CoachResponse me(UUID actorId) {
+        accessControlService.requireRole(actorId, RoleCode.PT);
+        return coachMapper.toResponse(coachRepository.findByUserAccountId(actorId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND)));
+    }
+
+    @Transactional
+    public CoachTimeRangeResponse addAvailability(
+            UUID actorId,
+            UUID coachId,
+            CreateCoachAvailabilityRequest request
+    ) {
+        Coach coach = accessibleCoach(actorId, coachId, true);
+        requireValidRange(request.startsAt(), request.endsAt());
+        if (availabilityRepository
+                .existsByCoachIdAndStartsAtLessThanAndEndsAtGreaterThan(
+                        coachId,
+                        request.endsAt(),
+                        request.startsAt()
+                )) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Khoảng thời gian rảnh bị trùng"
+            );
+        }
+        CoachAvailability availability = availabilityRepository.save(
+                new CoachAvailability(
+                        UUID.randomUUID(),
+                        coachId,
+                        coach.getBranchId(),
+                        request.startsAt(),
+                        request.endsAt(),
+                        actorId,
+                        clock.instant()
+                )
+        );
+        CoachTimeRangeResponse response = coachMapper.toResponse(availability);
+        audit(actorId, coach, "COACH_AVAILABILITY_CREATED", response);
+        return response;
+    }
+
+    @Transactional
+    public CoachTimeRangeResponse addLeave(
+            UUID actorId,
+            UUID coachId,
+            CreateCoachLeaveRequest request
+    ) {
+        Coach coach = accessibleCoach(actorId, coachId, false);
+        requireValidRange(request.startsAt(), request.endsAt());
+        if (leaveRepository.existsByCoachIdAndStartsAtLessThanAndEndsAtGreaterThan(
+                coachId,
+                request.endsAt(),
+                request.startsAt()
+        )) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Khoảng nghỉ bị trùng"
+            );
+        }
+        CoachLeave leave = leaveRepository.save(new CoachLeave(
+                UUID.randomUUID(),
+                coachId,
+                coach.getBranchId(),
+                request.startsAt(),
+                request.endsAt(),
+                request.reason().trim(),
+                actorId,
+                clock.instant()
+        ));
+        CoachTimeRangeResponse response = coachMapper.toResponse(leave);
+        audit(actorId, coach, "COACH_LEAVE_CREATED", response);
+        return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CoachTimeRangeResponse> schedule(
+            UUID actorId,
+            UUID coachId,
+            Instant from,
+            Instant to
+    ) {
+        accessibleCoach(actorId, coachId, true);
+        requireValidRange(from, to);
+        List<CoachTimeRangeResponse> result = new java.util.ArrayList<>();
+        availabilityRepository
+                .findAllByCoachIdAndStartsAtLessThanAndEndsAtGreaterThanOrderByStartsAtAsc(
+                        coachId,
+                        to,
+                        from
+                )
+                .stream()
+                .map(coachMapper::toResponse)
+                .forEach(result::add);
+        leaveRepository
+                .findAllByCoachIdAndStartsAtLessThanAndEndsAtGreaterThanOrderByStartsAtAsc(
+                        coachId,
+                        to,
+                        from
+                )
+                .stream()
+                .map(coachMapper::toResponse)
+                .forEach(result::add);
+        result.sort(Comparator.comparing(CoachTimeRangeResponse::startsAt));
+        return result;
+    }
+
+    private Coach accessibleCoach(UUID actorId, UUID coachId, boolean allowSelf) {
+        Coach coach = coachRepository.findById(coachId)
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (allowSelf && coach.getUserAccount().getId().equals(actorId)) {
+            accessControlService.requireRole(actorId, RoleCode.PT);
+        } else {
+            accessControlService.requireAdminBranchAccess(actorId, coach.getBranchId());
+        }
+        return coach;
+    }
+
+    private void requireValidRange(Instant startsAt, Instant endsAt) {
+        if (!startsAt.isBefore(endsAt)) {
+            throw new AppException(
+                    ErrorCode.INVALID_REQUEST,
+                    "Thời gian bắt đầu phải trước thời gian kết thúc"
+            );
+        }
+    }
+
+    private void audit(UUID actorId, Coach coach, String action, Object state) {
+        auditLogService.append(new AuditEvent(
+                actorId,
+                coach.getBranchId(),
+                action,
+                "Coach",
+                coach.getId().toString(),
+                null,
+                objectMapper.valueToTree(state),
+                null
+        ));
+    }
+}
