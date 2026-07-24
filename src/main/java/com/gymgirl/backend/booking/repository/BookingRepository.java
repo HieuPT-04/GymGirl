@@ -62,6 +62,13 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("select booking from Booking booking where booking.id = :id")
     java.util.Optional<Booking> findByIdForUpdate(@Param("id") UUID id);
 
+    boolean existsByClassSessionIdAndStatus(
+            UUID classSessionId,
+            BookingStatus status
+    );
+
+    List<Booking> findAllByClassSessionIdOrderByCreatedAtAsc(UUID classSessionId);
+
     @Query(value = """
             SELECT
                 starts_at AS startsAt,

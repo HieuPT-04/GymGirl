@@ -96,4 +96,13 @@ public class Booking {
         this.status = BookingStatus.CANCELLED;
         this.updatedAt = now;
     }
+
+    public void recordAttendance(BookingStatus attendanceStatus, Instant now) {
+        if (attendanceStatus != BookingStatus.CHECKED_IN
+                && attendanceStatus != BookingStatus.NO_SHOW) {
+            throw new IllegalArgumentException("Unsupported attendance status");
+        }
+        this.status = attendanceStatus;
+        this.updatedAt = now;
+    }
 }
