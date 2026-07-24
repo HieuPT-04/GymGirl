@@ -37,7 +37,7 @@ public class BranchService {
         accessControlService.requirePermission(actorId, PermissionCode.MANAGE_BRANCHES);
         String code = request.code().trim().toUpperCase(Locale.ROOT);
         if (gymBranchRepository.existsByCodeIgnoreCase(code)) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Mã chi nhánh đã tồn tại");
+            throw new AppException(ErrorCode.BRANCH_CODE_ALREADY_EXISTS);
         }
 
         GymBranch branch = new GymBranch(

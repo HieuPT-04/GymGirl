@@ -163,7 +163,8 @@ class AttendanceIntegrationTest {
 
         record(assignedPtAccountId, checkedInBookingId, "COMPLETED")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code")
+                        .value("ATTENDANCE_STATUS_INVALID"));
 
         record(assignedPtAccountId, checkedInBookingId, "CHECKED_IN")
                 .andExpect(status().isOk())

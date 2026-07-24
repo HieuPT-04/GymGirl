@@ -31,6 +31,270 @@ public enum ErrorCode {
             HttpStatus.CONFLICT
     ),
 
+    // Admin and branch errors
+    ADMIN_PERMISSION_ESCALATION_DENIED(
+            "Không thể cấp quyền cao hơn quyền hiện có",
+            HttpStatus.FORBIDDEN
+    ),
+    ADMIN_BRANCH_ASSIGNMENT_DENIED(
+            "Không thể cấp quyền tại chi nhánh ngoài phạm vi quản lý",
+            HttpStatus.FORBIDDEN
+    ),
+    BRANCH_NOT_FOUND("Không tìm thấy chi nhánh", HttpStatus.NOT_FOUND),
+    BRANCH_CODE_ALREADY_EXISTS("Mã chi nhánh đã tồn tại", HttpStatus.CONFLICT),
+
+    // Customer errors
+    CUSTOMER_NOT_FOUND("Không tìm thấy khách hàng", HttpStatus.NOT_FOUND),
+    CUSTOMER_FULL_NAME_REQUIRED(
+            "Tên khách hàng không được để trống",
+            HttpStatus.BAD_REQUEST
+    ),
+    CUSTOMER_UPDATE_EMPTY(
+            "Không có thông tin khách hàng cần cập nhật",
+            HttpStatus.BAD_REQUEST
+    ),
+    CUSTOMER_INACTIVE("Khách hàng không hoạt động", HttpStatus.CONFLICT),
+
+    // Package and membership errors
+    PACKAGE_PLAN_NOT_FOUND("Không tìm thấy gói tập", HttpStatus.NOT_FOUND),
+    CUSTOMER_PACKAGE_NOT_FOUND(
+            "Không tìm thấy gói của khách hàng",
+            HttpStatus.NOT_FOUND
+    ),
+    CUSTOMER_ACTIVE_PACKAGE_NOT_FOUND(
+            "Khách hàng không có gói đang hoạt động",
+            HttpStatus.CONFLICT
+    ),
+    CUSTOMER_PACKAGE_ALREADY_ACTIVE(
+            "Khách hàng đã có gói hiện hành",
+            HttpStatus.CONFLICT
+    ),
+    CUSTOMER_PACKAGE_SESSIONS_EXHAUSTED(
+            "Gói đã hết buổi tập",
+            HttpStatus.CONFLICT
+    ),
+    CUSTOMER_PACKAGE_INACTIVE(
+            "Gói của booking không còn hoạt động",
+            HttpStatus.CONFLICT
+    ),
+    PACKAGE_PAYMENT_AMOUNT_MISMATCH(
+            "Số tiền thanh toán phải bằng giá gói",
+            HttpStatus.BAD_REQUEST
+    ),
+    PACKAGE_PURCHASE_IDEMPOTENCY_CONFLICT(
+            "Idempotency-Key đã được dùng cho yêu cầu mua gói khác",
+            HttpStatus.CONFLICT
+    ),
+    PACKAGE_GOAL_REQUIRED(
+            "Cần nhập ít nhất một mục tiêu",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    // Coach errors
+    COACH_NOT_FOUND("Không tìm thấy PT", HttpStatus.NOT_FOUND),
+    COACH_UPDATE_EMPTY(
+            "Không có thông tin PT cần cập nhật",
+            HttpStatus.BAD_REQUEST
+    ),
+    COACH_NAME_REQUIRED("Tên PT không được để trống", HttpStatus.BAD_REQUEST),
+    COACH_AVAILABILITY_NOT_FOUND(
+            "Không tìm thấy lịch rảnh của PT",
+            HttpStatus.NOT_FOUND
+    ),
+    COACH_AVAILABILITY_OVERLAP(
+            "Khoảng thời gian rảnh bị trùng",
+            HttpStatus.CONFLICT
+    ),
+    COACH_AVAILABILITY_OUTSIDE_WEEK(
+            "Lịch rảnh phải nằm trong cùng một tuần",
+            HttpStatus.BAD_REQUEST
+    ),
+    COACH_LEAVE_OVERLAP("Khoảng nghỉ bị trùng", HttpStatus.CONFLICT),
+    INVALID_TIME_RANGE(
+            "Thời gian bắt đầu phải trước thời gian kết thúc",
+            HttpStatus.BAD_REQUEST
+    ),
+    COACH_AVAILABILITY_WINDOW_CLOSED(
+            "Đã hết thời gian PT đăng ký lịch rảnh",
+            HttpStatus.CONFLICT
+    ),
+    COACH_AVAILABILITY_OVERRIDE_REASON_REQUIRED(
+            "Admin phải nhập lý do khi chỉnh lịch ngoài thời hạn",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    // Booking and attendance errors
+    BOOKING_NOT_FOUND("Không tìm thấy booking", HttpStatus.NOT_FOUND),
+    BOOKING_ALREADY_EXISTS_FOR_DAY(
+            "Khách đã có lịch tập trong ngày",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_WEEK_NOT_OPEN(
+            "Tuần này chưa mở hoặc đã khóa đăng ký",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_CANCELLATION_NOT_ALLOWED(
+            "Trạng thái booking không cho phép hủy",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_CANCELLATION_LOCKED(
+            "Ca tập đã khóa hủy",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_IDEMPOTENCY_CONFLICT(
+            "Idempotency-Key đã được dùng cho giờ khác",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_RESCHEDULE_NOT_ALLOWED(
+            "Trạng thái booking không cho phép đổi lịch",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_RESCHEDULE_LOCKED(
+            "Lịch cũ đã khóa thay đổi",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_RESCHEDULE_SAME_SLOT(
+            "Giờ mới phải khác giờ hiện tại",
+            HttpStatus.BAD_REQUEST
+    ),
+    BOOKING_TARGET_WEEK_NOT_OPEN(
+            "Tuần của lịch mới chưa mở đăng ký",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_SLOT_LOCKED(
+            "Ca tập đã khóa đăng ký",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_SLOT_INVALID_TIME(
+            "Ca tập phải bắt đầu đúng giờ từ 07:00 đến 21:00",
+            HttpStatus.BAD_REQUEST
+    ),
+    BOOKING_SLOT_FULL("Ca tập đã đủ chỗ", HttpStatus.CONFLICT),
+    ATTENDANCE_STATUS_INVALID(
+            "Điểm danh chỉ nhận CHECKED_IN hoặc NO_SHOW",
+            HttpStatus.BAD_REQUEST
+    ),
+    CLASS_SESSION_NOT_ATTENDABLE(
+            "Lớp không ở trạng thái cho phép điểm danh",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_ATTENDANCE_NOT_ALLOWED(
+            "Booking đã được xử lý hoặc không thể điểm danh",
+            HttpStatus.CONFLICT
+    ),
+    BOOKING_PROGRESS_ALREADY_RECORDED(
+            "Booking đã được ghi nhận trong tiến độ",
+            HttpStatus.CONFLICT
+    ),
+
+    // Schedule and class errors
+    SCHEDULE_WEEK_NOT_FOUND(
+            "Không tìm thấy tuần lịch",
+            HttpStatus.NOT_FOUND
+    ),
+    SCHEDULE_WEEK_TAB_INVALID(
+            "week chỉ nhận current hoặc next",
+            HttpStatus.BAD_REQUEST
+    ),
+    SCHEDULE_WEEK_NOT_READY(
+            "Tuần chưa ở bước xếp lịch",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_NOT_FOUND("Không tìm thấy lớp tập", HttpStatus.NOT_FOUND),
+    CLASS_SESSION_DEMAND_NOT_FOUND(
+            "Không có booking phù hợp để mở lớp",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_COUNT_MISMATCH(
+            "Số lớp không khớp nhu cầu và sức chứa",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_ALREADY_OPENED(
+            "Các lớp cho khung giờ và gói này đã được mở",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_OUTSIDE_WEEK(
+            "Ca tập phải nằm trong tuần được xếp lịch",
+            HttpStatus.BAD_REQUEST
+    ),
+    COACH_SLOT_UNAVAILABLE(
+            "PT không rảnh trong ca này",
+            HttpStatus.CONFLICT
+    ),
+    COACH_SCHEDULE_CONFLICT(
+            "PT đã được xếp vào lớp trùng giờ",
+            HttpStatus.CONFLICT
+    ),
+    SCHEDULE_PUBLISH_WINDOW_CLOSED(
+            "Chỉ được publish từ 18:00 đến 22:00 Chủ nhật",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_NOT_CREATED("Chưa mở lớp", HttpStatus.CONFLICT),
+    CLASS_SESSION_COACH_REQUIRED(
+            "Mọi lớp phải có PT trước khi publish",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_COACH_UNAVAILABLE(
+            "Lịch PT bị trùng hoặc PT không còn khả dụng",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_CAPACITY_INSUFFICIENT(
+            "Không đủ chỗ để xếp toàn bộ booking",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_ALREADY_CLOSED(
+            "Lớp đã được đóng bằng yêu cầu khác",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_CLOSE_NOT_ALLOWED(
+            "Lớp không ở trạng thái cho phép đóng",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_HAS_UNPROCESSED_BOOKINGS(
+            "Phải xử lý toàn bộ booking trước khi đóng lớp",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_SESSION_REOPEN_NOT_ALLOWED(
+            "Chỉ lớp đã đóng mới được mở lại",
+            HttpStatus.CONFLICT
+    ),
+    CLASS_CLOSURE_RECORD_NOT_FOUND(
+            "Không tìm thấy dữ liệu lần đóng lớp",
+            HttpStatus.NOT_FOUND
+    ),
+    CLASS_SESSION_ASSESSMENT_ALREADY_CREATED(
+            "Không thể mở lại lớp sau khi đã tạo đánh giá cuối",
+            HttpStatus.CONFLICT
+    ),
+
+    // Final assessment errors
+    FINAL_ASSESSMENT_NOT_FOUND(
+            "Không tìm thấy đánh giá cuối",
+            HttpStatus.NOT_FOUND
+    ),
+    FINAL_ASSESSMENT_REJECTION_REASON_REQUIRED(
+            "Từ chối đánh giá phải có lý do",
+            HttpStatus.BAD_REQUEST
+    ),
+    CUSTOMER_PACKAGE_NOT_READY_FOR_ASSESSMENT(
+            "Gói chưa sẵn sàng để đánh giá cuối",
+            HttpStatus.CONFLICT
+    ),
+    FINAL_ASSESSMENT_ACCESS_DENIED(
+            "Bạn không được thao tác đánh giá cuối này",
+            HttpStatus.FORBIDDEN
+    ),
+    FINAL_ASSESSMENT_INVALID_STATE(
+            "Trạng thái đánh giá cuối không hợp lệ",
+            HttpStatus.CONFLICT
+    ),
+
+    // Report errors
+    REPORT_DATE_RANGE_INVALID(
+            "Khoảng báo cáo phải từ 1 ngày đến tối đa 1 năm",
+            HttpStatus.BAD_REQUEST
+    ),
+
     // OTP errors
     OTP_RESEND_TOO_SOON(
             "Vui lòng chờ trước khi yêu cầu OTP mới",

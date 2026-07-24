@@ -59,7 +59,9 @@ public class SchedulePublicationService {
         String normalizedKey = idempotencyKey.trim();
         Instant now = clock.instant();
         ScheduleWeek week = scheduleWeekRepository.findByIdForUpdate(scheduleWeekId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.SCHEDULE_WEEK_NOT_FOUND
+                ));
         accessControlService.requireAdminBranchAccess(actorId, week.getBranchId());
 
         if (publishRequestRepository
@@ -74,10 +76,7 @@ public class SchedulePublicationService {
         );
         if (week.getStatus() != ScheduleWeekStatus.SCHEDULING
                 || !lifecycle.isPublishWindow(week.getWeekStart(), now)) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Chỉ được publish từ 18:00 đến 22:00 Chủ nhật"
-            );
+            throw new AppException(ErrorCode.SCHEDULE_PUBLISH_WINDOW_CLOSED);
         }
 
         List<ClassSession> sessions =
@@ -115,7 +114,7 @@ public class SchedulePublicationService {
             List<ClassSession> sessions
     ) {
         if (sessions.isEmpty()) {
-            throw new AppException(ErrorCode.INVALID_REQUEST, "Chưa mở lớp");
+            throw new AppException(ErrorCode.CLASS_SESSION_NOT_CREATED);
         }
         Map<DemandKey, Integer> required = new HashMap<>();
         for (BookingDemandRow row : demandRows(week)) {
@@ -135,19 +134,13 @@ public class SchedulePublicationService {
             actual.merge(DemandKey.from(session), 1, Integer::sum);
         }
         if (!actual.equals(required)) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Số lớp chưa khớp nhu cầu và sức chứa"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_COUNT_MISMATCH);
         }
     }
 
     private void validateCoach(ClassSession session, Set<String> coachSlots) {
         if (session.getCoachId() == null) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Mọi lớp phải có PT trước khi publish"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_COACH_REQUIRED);
         }
         String coachSlot = session.getCoachId() + ":" + session.getStartsAt();
         if (!coachSlots.add(coachSlot)
@@ -157,10 +150,7 @@ public class SchedulePublicationService {
                         session.getStartsAt(),
                         session.getEndsAt()
                 )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Lịch PT bị trùng hoặc PT không còn khả dụng"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_COACH_UNAVAILABLE);
         }
     }
 
@@ -202,8 +192,7 @@ public class SchedulePublicationService {
         }
         if (bookingIndex != bookings.size()) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Không đủ chỗ để xếp toàn bộ booking"
+                    ErrorCode.CLASS_SESSION_CAPACITY_INSUFFICIENT
             );
         }
     }

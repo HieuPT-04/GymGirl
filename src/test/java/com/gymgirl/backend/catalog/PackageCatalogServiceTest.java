@@ -70,6 +70,6 @@ class PackageCatalogServiceTest {
         assertThatThrownBy(() -> packageCatalogService.getActive(PLAN_ID))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+                .isEqualTo(ErrorCode.PACKAGE_PLAN_NOT_FOUND);
     }
 }

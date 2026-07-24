@@ -66,6 +66,6 @@ class PackageCatalogIntegrationTest {
 
         mockMvc.perform(get("/package-plans/{id}", UNKNOWN_PLAN_ID).with(jwt()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("PACKAGE_PLAN_NOT_FOUND"));
     }
 }

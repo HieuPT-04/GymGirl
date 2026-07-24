@@ -94,15 +94,15 @@ public class CoachService {
             UpdateCoachRequest request
     ) {
         Coach coach = coachRepository.findById(coachId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
         accessControlService.requireAdminBranchAccess(actorId, coach.getBranchId());
         if (request.fullName() == null
                 && request.employmentType() == null
                 && request.status() == null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
+            throw new AppException(ErrorCode.COACH_UPDATE_EMPTY);
         }
         if (request.fullName() != null && request.fullName().isBlank()) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
+            throw new AppException(ErrorCode.COACH_NAME_REQUIRED);
         }
         coach.update(
                 request.fullName() == null ? null : request.fullName().trim(),
@@ -119,7 +119,7 @@ public class CoachService {
     public CoachResponse me(UUID actorId) {
         accessControlService.requireRole(actorId, RoleCode.PT);
         return coachMapper.toResponse(coachRepository.findByUserAccountId(actorId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND)));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND)));
     }
 
     @Transactional
@@ -143,10 +143,7 @@ public class CoachService {
                         request.endsAt(),
                         request.startsAt()
                 )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khoảng thời gian rảnh bị trùng"
-            );
+            throw new AppException(ErrorCode.COACH_AVAILABILITY_OVERLAP);
         }
         CoachAvailability availability = availabilityRepository.save(
                 new CoachAvailability(
@@ -176,7 +173,7 @@ public class CoachService {
             CreateCoachAvailabilityRequest request
     ) {
         Coach coach = coachRepository.findByUserAccountId(actorId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
         return addAvailability(actorId, coach.getId(), request);
     }
 
@@ -188,7 +185,9 @@ public class CoachService {
     ) {
         CoachAvailability availability = availabilityRepository
                 .findById(availabilityId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.COACH_AVAILABILITY_NOT_FOUND
+                ));
         Coach coach = accessibleCoach(actorId, availability.getCoachId(), true);
         requireValidRange(request.startsAt(), request.endsAt());
         requireAvailabilityWindow(
@@ -205,10 +204,7 @@ public class CoachService {
                         request.endsAt(),
                         request.startsAt()
                 )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khoảng thời gian rảnh bị trùng"
-            );
+            throw new AppException(ErrorCode.COACH_AVAILABILITY_OVERLAP);
         }
         CoachTimeRangeResponse before = coachMapper.toResponse(availability);
         availability.update(
@@ -243,10 +239,7 @@ public class CoachService {
                 request.endsAt(),
                 request.startsAt()
         )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khoảng nghỉ bị trùng"
-            );
+            throw new AppException(ErrorCode.COACH_LEAVE_OVERLAP);
         }
         CoachLeave leave = leaveRepository.save(new CoachLeave(
                 UUID.randomUUID(),
@@ -297,7 +290,7 @@ public class CoachService {
 
     private Coach accessibleCoach(UUID actorId, UUID coachId, boolean allowSelf) {
         Coach coach = coachRepository.findById(coachId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
         if (allowSelf && coach.getUserAccount().getId().equals(actorId)) {
             accessControlService.requireRole(actorId, RoleCode.PT);
         } else {
@@ -308,10 +301,7 @@ public class CoachService {
 
     private void requireValidRange(Instant startsAt, Instant endsAt) {
         if (!startsAt.isBefore(endsAt)) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Thời gian bắt đầu phải trước thời gian kết thúc"
-            );
+            throw new AppException(ErrorCode.INVALID_TIME_RANGE);
         }
     }
 
@@ -330,15 +320,11 @@ public class CoachService {
                 clock.instant()
         );
         if (self && !open) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Đã hết thời gian PT đăng ký lịch rảnh"
-            );
+            throw new AppException(ErrorCode.COACH_AVAILABILITY_WINDOW_CLOSED);
         }
         if (!self && !open && normalizedReason(overrideReason) == null) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Admin phải nhập lý do khi chỉnh lịch ngoài thời hạn"
+                    ErrorCode.COACH_AVAILABILITY_OVERRIDE_REASON_REQUIRED
             );
         }
     }

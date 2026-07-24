@@ -38,7 +38,9 @@ public class BookingDemandService {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
         ScheduleWeek scheduleWeek = scheduleWeekRepository.findById(scheduleWeekId)
                 .filter(week -> week.getBranchId().equals(branchId))
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.SCHEDULE_WEEK_NOT_FOUND
+                ));
         List<BookingDemandRow> rows = bookingRepository.summarizeDemand(
                 scheduleWeek.getId(),
                 branchId

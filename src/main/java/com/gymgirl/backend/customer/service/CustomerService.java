@@ -113,7 +113,7 @@ public class CustomerService {
         }
 
         if (request.fullName() != null && !StringUtils.hasText(request.fullName())) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
+            throw new AppException(ErrorCode.CUSTOMER_FULL_NAME_REQUIRED);
         }
 
         Instant now = clock.instant();
@@ -147,7 +147,7 @@ public class CustomerService {
 
     private Customer findAccessibleCustomer(UUID actorId, UUID customerId) {
         Customer customer = customerRepository.findById(customerId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
         accessControlService.requireAdminBranchAccess(actorId, customer.getHomeBranchId());
         return customer;
     }
@@ -167,7 +167,7 @@ public class CustomerService {
                 && request.injuryHistory() == null
                 && request.healthNote() == null
                 && request.status() == null) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
+            throw new AppException(ErrorCode.CUSTOMER_UPDATE_EMPTY);
         }
     }
 

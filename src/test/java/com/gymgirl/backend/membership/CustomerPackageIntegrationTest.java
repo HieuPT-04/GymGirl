@@ -115,7 +115,8 @@ class CustomerPackageIntegrationTest {
 
         createPackage(customerId, "package-create-003", 1_000_000)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code")
+                        .value("PACKAGE_PAYMENT_AMOUNT_MISMATCH"));
 
         assertThat(countByCustomer("customer_packages", customerId)).isZero();
         assertThat(jdbcTemplate.queryForObject(

@@ -145,7 +145,9 @@ class ClassClosureIntegrationTest {
     @Test
     void closeIsAtomicIdempotentAndReopenRollsBackProgress() throws Exception {
         close("close-1")
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("CLASS_SESSION_HAS_UNPROCESSED_BOOKINGS"))
                 .andExpect(jsonPath("$.message").value(
                         "Phải xử lý toàn bộ booking trước khi đóng lớp"
                 ));
@@ -174,7 +176,9 @@ class ClassClosureIntegrationTest {
 
         assertClosedState();
         close("another-key")
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("CLASS_SESSION_ALREADY_CLOSED"));
         reopen(" ")
                 .andExpect(status().isBadRequest());
         reopen("Điểm danh nhầm khách")

@@ -106,8 +106,9 @@ class CoachIntegrationTest {
                         .with(jwtFor(accountId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(availability))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("COACH_AVAILABILITY_OVERLAP"));
 
         mockMvc.perform(patch("/coach-availabilities/{id}", availabilityId)
                         .with(jwtFor(accountId))

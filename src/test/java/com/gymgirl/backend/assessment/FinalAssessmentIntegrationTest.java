@@ -163,7 +163,9 @@ class FinalAssessmentIntegrationTest {
                 .path("bmi").decimalValue()).isNegative();
 
         review("REJECT", null)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code")
+                        .value("FINAL_ASSESSMENT_REJECTION_REASON_REQUIRED"));
         review("REJECT", "Cần đo lại cân nặng")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"));

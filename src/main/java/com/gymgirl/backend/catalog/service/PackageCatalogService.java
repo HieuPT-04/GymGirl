@@ -33,6 +33,6 @@ public class PackageCatalogService {
         return packagePlanRepository
                 .findByIdAndStatus(packagePlanId, PackagePlanStatus.ACTIVE)
                 .map(packagePlanMapper::toResponse)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.PACKAGE_PLAN_NOT_FOUND));
     }
 }

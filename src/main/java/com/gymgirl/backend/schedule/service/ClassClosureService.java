@@ -56,7 +56,7 @@ public class ClassClosureService {
     ) {
         accessControlService.requireRole(actorId, RoleCode.PT);
         Coach coach = coachRepository.findByUserAccountId(actorId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
         ClassSession session = lockedSession(classSessionId);
         if (!coach.getId().equals(session.getCoachId())) {
             throw new AppException(ErrorCode.ACCESS_DENIED);
@@ -68,19 +68,13 @@ public class ClassClosureService {
                         .orElse(null);
         if (existing != null) {
             if (!existing.getIdempotencyKey().equals(normalizedKey)) {
-                throw new AppException(
-                        ErrorCode.INVALID_REQUEST,
-                        "Lớp đã được đóng bằng yêu cầu khác"
-                );
+                throw new AppException(ErrorCode.CLASS_SESSION_ALREADY_CLOSED);
             }
             return response(session, existing);
         }
         if (session.getStatus() != ClassSessionStatus.PUBLISHED
                 && session.getStatus() != ClassSessionStatus.IN_PROGRESS) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Lớp không ở trạng thái cho phép đóng"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_CLOSE_NOT_ALLOWED);
         }
 
         List<Booking> bookings =
@@ -91,8 +85,7 @@ public class ClassClosureService {
                 booking -> booking.getStatus() == BookingStatus.ASSIGNED
         )) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Phải xử lý toàn bộ booking trước khi đóng lớp"
+                    ErrorCode.CLASS_SESSION_HAS_UNPROCESSED_BOOKINGS
             );
         }
 
@@ -141,16 +134,12 @@ public class ClassClosureService {
                 session.getBranchId()
         );
         if (session.getStatus() != ClassSessionStatus.CLOSED) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Chỉ lớp đã đóng mới được mở lại"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_REOPEN_NOT_ALLOWED);
         }
         ClassCloseRequest closeRequest =
                 closeRequestRepository.findByClassSessionId(classSessionId)
                         .orElseThrow(() -> new AppException(
-                                ErrorCode.INVALID_REQUEST,
-                                "Không tìm thấy dữ liệu lần đóng lớp"
+                                ErrorCode.CLASS_CLOSURE_RECORD_NOT_FOUND
                         ));
         ClassClosureResponse before = response(session, closeRequest);
         Instant now = clock.instant();
@@ -165,20 +154,19 @@ public class ClassClosureService {
                         ledger.getCustomerPackageId()
                 ))) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Không thể mở lại lớp sau khi đã tạo đánh giá cuối"
+                    ErrorCode.CLASS_SESSION_ASSESSMENT_ALREADY_CREATED
             );
         }
         for (SessionLedger ledger : ledgers) {
             Booking booking = bookingRepository
                     .findByIdForUpdate(ledger.getBookingId())
                     .orElseThrow(() -> new AppException(
-                            ErrorCode.RESOURCE_NOT_FOUND
+                            ErrorCode.BOOKING_NOT_FOUND
                     ));
             CustomerPackage customerPackage = customerPackageRepository
                     .findByIdForUpdate(ledger.getCustomerPackageId())
                     .orElseThrow(() -> new AppException(
-                            ErrorCode.RESOURCE_NOT_FOUND
+                            ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
                     ));
             booking.reopen(now);
             customerPackage.rollbackCompletedSession(now);
@@ -211,7 +199,7 @@ public class ClassClosureService {
         CustomerPackage customerPackage = customerPackageRepository
                 .findByIdForUpdate(booking.getCustomerPackageId())
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.RESOURCE_NOT_FOUND
+                        ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
                 ));
         SessionLedger ledger = sessionLedgerRepository
                 .findByBookingId(booking.getId())
@@ -228,8 +216,7 @@ public class ClassClosureService {
             ledger.apply(now);
         } else {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Booking đã được ghi nhận trong tiến độ"
+                    ErrorCode.BOOKING_PROGRESS_ALREADY_RECORDED
             );
         }
         booking.complete(now);
@@ -238,7 +225,9 @@ public class ClassClosureService {
 
     private ClassSession lockedSession(UUID classSessionId) {
         return classSessionRepository.findByIdForUpdate(classSessionId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CLASS_SESSION_NOT_FOUND
+                ));
     }
 
     private ClassClosureResponse response(

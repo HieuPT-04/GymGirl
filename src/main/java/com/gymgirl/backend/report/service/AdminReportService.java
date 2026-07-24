@@ -110,10 +110,7 @@ public class AdminReportService {
     ) {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
         if (from.isAfter(to) || from.plusYears(1).isBefore(to)) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khoảng báo cáo phải từ 1 ngày đến tối đa 1 năm"
-            );
+            throw new AppException(ErrorCode.REPORT_DATE_RANGE_INVALID);
         }
         return new ReportFilter(
                 branchId,

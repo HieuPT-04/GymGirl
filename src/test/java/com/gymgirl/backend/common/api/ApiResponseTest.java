@@ -26,13 +26,14 @@ class ApiResponseTest {
     @Test
     void createsBusinessErrorResponse() {
         ApiResponse<Void> response = ApiResponse.error(
-                ErrorCode.RESOURCE_NOT_FOUND,
+                ErrorCode.CUSTOMER_NOT_FOUND,
                 "/api/customers/123"
         );
 
         assertThat(response.isSuccess()).isFalse();
         assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(response.getCode()).isEqualTo("RESOURCE_NOT_FOUND");
+        assertThat(response.getCode()).isEqualTo("CUSTOMER_NOT_FOUND");
+        assertThat(response.getMessage()).isEqualTo("Không tìm thấy khách hàng");
         assertThat(response.getPath()).isEqualTo("/api/customers/123");
         assertThat(response.getTimestamp()).isNotNull();
         assertThat(response.getRequestId()).isNotBlank();

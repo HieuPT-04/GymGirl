@@ -194,6 +194,9 @@ sót target field.
   lại trong body và không trả `code=SUCCESS`.
 - Error response dùng chung các trường `timestamp`, `status`, `code`,
   `message`, `path`, `requestId` và `fieldErrors` khi validation thất bại.
+- Mỗi lỗi nghiệp vụ có `code` ổn định theo feature, ví dụ
+  `CUSTOMER_PACKAGE_ALREADY_ACTIVE`, `BOOKING_SLOT_FULL`; service không tự
+  ghi đè message của `ErrorCode`.
 - Client có thể gửi `X-Request-ID`; nếu thiếu hoặc dài quá 100 ký tự, backend
   tự sinh UUID.
 - Tham số `size` của API phân trang được giới hạn tối đa 100.

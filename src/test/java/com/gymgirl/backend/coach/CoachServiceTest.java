@@ -80,7 +80,7 @@ class CoachServiceTest {
         ))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_REQUEST);
+                .isEqualTo(ErrorCode.COACH_AVAILABILITY_OVERLAP);
         verify(availabilityRepository, never()).save(
                 org.mockito.ArgumentMatchers.any()
         );

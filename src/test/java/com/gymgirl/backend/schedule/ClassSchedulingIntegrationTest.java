@@ -85,8 +85,9 @@ class ClassSchedulingIntegrationTest {
                         .with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createSessionsBody(1)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("CLASS_SESSION_COUNT_MISMATCH"));
 
         MvcResult created = mockMvc.perform(
                         post("/schedule-weeks/{id}/sessions", scheduleWeekId)
@@ -104,12 +105,14 @@ class ClassSchedulingIntegrationTest {
         UUID secondCoachId = seedAvailableCoach();
 
         assignCoach(firstSessionId, firstCoachId, 200);
-        assignCoach(secondSessionId, firstCoachId, 400);
+        assignCoach(secondSessionId, firstCoachId, 409);
 
         mockMvc.perform(post("/schedule-weeks/{id}/publish", scheduleWeekId)
                         .with(adminJwt())
                         .header("Idempotency-Key", "publish-before-ready"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("CLASS_SESSION_COACH_REQUIRED"));
         assertThat(count(
                 "SELECT COUNT(*) FROM bookings WHERE status = 'ASSIGNED'"
         )).isZero();
@@ -150,7 +153,9 @@ class ClassSchedulingIntegrationTest {
         mockMvc.perform(post("/schedule-weeks/{id}/publish", scheduleWeekId)
                         .with(adminJwt())
                         .header("Idempotency-Key", "another-key"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("SCHEDULE_PUBLISH_WINDOW_CLOSED"));
     }
 
     private UUID seedScheduleWeek() {

@@ -61,7 +61,7 @@ public class FinalAssessmentService {
                                 customerPackage.getBranchId()
                         ))
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.RESOURCE_NOT_FOUND
+                        ErrorCode.COACH_NOT_FOUND
                 ));
         Instant now = clock.instant();
         FinalAssessment assessment = finalAssessmentRepository
@@ -75,7 +75,7 @@ public class FinalAssessmentService {
         try {
             assessment.assign(coach.getId(), now);
         } catch (IllegalStateException exception) {
-            throw invalidState(exception);
+            throw invalidState();
         }
         finalAssessmentRepository.save(assessment);
         FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
@@ -96,7 +96,7 @@ public class FinalAssessmentService {
         Coach coach = coachRepository.findByUserAccountId(actorId)
                 .filter(item -> item.getStatus() == CoachStatus.ACTIVE)
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.RESOURCE_NOT_FOUND
+                        ErrorCode.COACH_NOT_FOUND
                 ));
         CustomerPackage customerPackage = packageForAssessment(
                 customerPackageId
@@ -123,7 +123,7 @@ public class FinalAssessmentService {
             );
             assessment.submit(request.comment().trim(), actorId, now);
         } catch (IllegalStateException exception) {
-            throw invalidState(exception);
+            throw invalidState();
         }
         finalAssessmentRepository.save(assessment);
         FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
@@ -150,14 +150,13 @@ public class FinalAssessmentService {
         FinalAssessment assessment = finalAssessmentRepository
                 .findByCustomerPackageIdForUpdate(customerPackageId)
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.RESOURCE_NOT_FOUND
+                        ErrorCode.FINAL_ASSESSMENT_NOT_FOUND
                 ));
         String reason = normalize(request.reason());
         if (request.decision() == AssessmentDecision.REJECT
                 && reason == null) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Từ chối đánh giá phải có lý do"
+                    ErrorCode.FINAL_ASSESSMENT_REJECTION_REASON_REQUIRED
             );
         }
         Instant now = clock.instant();
@@ -169,7 +168,7 @@ public class FinalAssessmentService {
                 assessment.reject(actorId, reason, now);
             }
         } catch (IllegalStateException exception) {
-            throw invalidState(exception);
+            throw invalidState();
         }
         FinalAssessmentResponse response = finalAssessmentMapper.toResponse(
                 assessment,
@@ -190,13 +189,12 @@ public class FinalAssessmentService {
         CustomerPackage customerPackage = customerPackageRepository
                 .findByIdForUpdate(customerPackageId)
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.RESOURCE_NOT_FOUND
+                        ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
                 ));
         if (customerPackage.getStatus()
                 != CustomerPackageStatus.AWAITING_ASSESSMENT) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Gói chưa sẵn sàng để đánh giá cuối"
+                    ErrorCode.CUSTOMER_PACKAGE_NOT_READY_FOR_ASSESSMENT
             );
         }
         return customerPackage;
@@ -208,11 +206,13 @@ public class FinalAssessmentService {
             FinalAssessment assessment
     ) {
         if (!coach.getBranchId().equals(customerPackage.getBranchId())) {
-            throw new AppException(ErrorCode.ACCESS_DENIED);
+            throw new AppException(ErrorCode.FINAL_ASSESSMENT_ACCESS_DENIED);
         }
         if (assessment != null && assessment.getAssignedCoachId() != null) {
             if (!assessment.getAssignedCoachId().equals(coach.getId())) {
-                throw new AppException(ErrorCode.ACCESS_DENIED);
+                throw new AppException(
+                        ErrorCode.FINAL_ASSESSMENT_ACCESS_DENIED
+                );
             }
             return;
         }
@@ -220,7 +220,7 @@ public class FinalAssessmentService {
                 coach.getId(),
                 customerPackage.getId()
         )) {
-            throw new AppException(ErrorCode.ACCESS_DENIED);
+            throw new AppException(ErrorCode.FINAL_ASSESSMENT_ACCESS_DENIED);
         }
     }
 
@@ -246,10 +246,7 @@ public class FinalAssessmentService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
-    private AppException invalidState(IllegalStateException exception) {
-        return new AppException(
-                ErrorCode.INVALID_REQUEST,
-                exception.getMessage()
-        );
+    private AppException invalidState() {
+        return new AppException(ErrorCode.FINAL_ASSESSMENT_INVALID_STATE);
     }
 }

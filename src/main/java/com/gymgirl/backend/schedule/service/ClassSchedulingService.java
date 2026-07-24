@@ -64,17 +64,11 @@ public class ClassSchedulingService {
                 .mapToInt(row -> Math.toIntExact(row.getBookingCount()))
                 .sum();
         if (bookingCount == 0) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Không có booking phù hợp để mở lớp"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_DEMAND_NOT_FOUND);
         }
         int requiredCount = ceilingDivide(bookingCount, request.planCapacity());
         if (request.classCount() != requiredCount) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Cần mở đúng " + requiredCount + " lớp cho nhu cầu hiện tại"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_COUNT_MISMATCH);
         }
         if (classSessionRepository
                 .countByScheduleWeekIdAndStartsAtAndPlanCodeAndCapacity(
@@ -83,10 +77,7 @@ public class ClassSchedulingService {
                         key.planCode(),
                         key.capacity()
                 ) > 0) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Các lớp cho khung giờ và gói này đã được mở"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_ALREADY_OPENED);
         }
 
         List<ClassSession> sessions = java.util.stream.IntStream
@@ -123,7 +114,9 @@ public class ClassSchedulingService {
             UUID coachId
     ) {
         ClassSession session = classSessionRepository.findById(classSessionId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CLASS_SESSION_NOT_FOUND
+                ));
         ScheduleWeek week = requireSchedulingWeek(
                 actorId,
                 session.getScheduleWeekId(),
@@ -135,10 +128,7 @@ public class ClassSchedulingService {
                 session.getStartsAt(),
                 session.getEndsAt()
         )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "PT không rảnh trong ca này"
-            );
+            throw new AppException(ErrorCode.COACH_SLOT_UNAVAILABLE);
         }
         if (classSessionRepository
                 .existsByCoachIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
@@ -147,10 +137,7 @@ public class ClassSchedulingService {
                         session.getEndsAt(),
                         session.getStartsAt()
                 )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "PT đã được xếp vào lớp trùng giờ"
-            );
+            throw new AppException(ErrorCode.COACH_SCHEDULE_CONFLICT);
         }
         UUID previousCoachId = session.getCoachId();
         session.assignCoach(coachId, clock.instant());
@@ -175,17 +162,16 @@ public class ClassSchedulingService {
             Instant now
     ) {
         ScheduleWeek week = scheduleWeekRepository.findByIdForUpdate(scheduleWeekId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.SCHEDULE_WEEK_NOT_FOUND
+                ));
         accessControlService.requireAdminBranchAccess(actorId, week.getBranchId());
         week.synchronize(
                 lifecycle.resolve(week.getWeekStart(), week.getStatus(), now),
                 now
         );
         if (week.getStatus() != ScheduleWeekStatus.SCHEDULING) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Tuần chưa ở bước xếp lịch"
-            );
+            throw new AppException(ErrorCode.SCHEDULE_WEEK_NOT_READY);
         }
         return week;
     }
@@ -203,10 +189,7 @@ public class ClassSchedulingService {
         Instant endsAt = startsAt.plus(1, ChronoUnit.HOURS);
         if (startsAt.isBefore(weekStart)
                 || endsAt.isAfter(weekEnd)) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Ca tập phải nằm trong tuần được xếp lịch"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_OUTSIDE_WEEK);
         }
     }
 

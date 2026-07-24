@@ -101,10 +101,7 @@ public class AdminManagementService {
                 .map(Enum::name)
                 .allMatch(actorPermissions::contains);
         if (!containsAll) {
-            throw new AppException(
-                    ErrorCode.ACCESS_DENIED,
-                    "Không thể cấp quyền cao hơn quyền hiện có"
-            );
+            throw new AppException(ErrorCode.ADMIN_PERMISSION_ESCALATION_DENIED);
         }
     }
 
@@ -115,7 +112,7 @@ public class AdminManagementService {
                         .orElse(false))
                 .count();
         if (activeBranchCount != branchIds.size()) {
-            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
 
         boolean canViewAll = adminPermissionRepository.hasPermission(
@@ -131,7 +128,7 @@ public class AdminManagementService {
                         branchId
                 ));
         if (!canAssignAll) {
-            throw new AppException(ErrorCode.ACCESS_DENIED);
+            throw new AppException(ErrorCode.ADMIN_BRANCH_ASSIGNMENT_DENIED);
         }
     }
 

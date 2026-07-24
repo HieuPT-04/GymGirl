@@ -19,13 +19,13 @@ class GlobalExceptionHandlerTest {
         when(request.getRequestURI()).thenReturn("/api/customers/123");
 
         ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(
-                new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng"),
+                new AppException(ErrorCode.CUSTOMER_NOT_FOUND),
                 request
         );
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getCode()).isEqualTo("RESOURCE_NOT_FOUND");
+        assertThat(response.getBody().getCode()).isEqualTo("CUSTOMER_NOT_FOUND");
         assertThat(response.getBody().getMessage()).isEqualTo("Không tìm thấy khách hàng");
         assertThat(response.getBody().getTimestamp()).isNotNull();
         assertThat(response.getBody().getRequestId()).isNotBlank();

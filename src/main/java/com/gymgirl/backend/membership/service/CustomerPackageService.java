@@ -73,7 +73,7 @@ public class CustomerPackageService {
         }
 
         Customer customer = customerRepository.findByIdForUpdate(customerId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
         accessControlService.requireAdminBranchAccess(
                 actorId,
                 customer.getHomeBranchId()
@@ -85,29 +85,20 @@ public class CustomerPackageService {
             return resolveExisting(actorId, customerId, fingerprint, existing);
         }
         if (customer.getStatus() != CustomerStatus.ACTIVE) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khách hàng không hoạt động"
-            );
+            throw new AppException(ErrorCode.CUSTOMER_INACTIVE);
         }
         if (customerPackageRepository.existsByCustomerIdAndStatusIn(
                 customerId,
                 CURRENT_STATUSES
         )) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Khách hàng đã có gói hiện hành"
-            );
+            throw new AppException(ErrorCode.CUSTOMER_PACKAGE_ALREADY_ACTIVE);
         }
 
         PackagePlan plan = packagePlanRepository
                 .findByIdAndStatus(request.packagePlanId(), PackagePlanStatus.ACTIVE)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.PACKAGE_PLAN_NOT_FOUND));
         if (request.amountVnd() != plan.getPriceVnd()) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Số tiền thanh toán phải bằng giá gói"
-            );
+            throw new AppException(ErrorCode.PACKAGE_PAYMENT_AMOUNT_MISMATCH);
         }
         requireGoal(request.goal());
 
@@ -145,8 +136,7 @@ public class CustomerPackageService {
         if (!existing.getCustomerId().equals(customerId)
                 || !existing.getRequestFingerprint().equals(fingerprint)) {
             throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Idempotency-Key đã được dùng cho yêu cầu khác"
+                    ErrorCode.PACKAGE_PURCHASE_IDEMPOTENCY_CONFLICT
             );
         }
         return customerPackageMapper.toResponse(existing);
@@ -155,7 +145,9 @@ public class CustomerPackageService {
     @Transactional(readOnly = true)
     public List<CustomerPackageResponse> list(UUID actorId, UUID customerId) {
         Customer customer = customerRepository.findById(customerId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
+                ));
         accessControlService.requireAdminBranchAccess(
                 actorId,
                 customer.getHomeBranchId()
@@ -172,10 +164,7 @@ public class CustomerPackageService {
                 && goal.targetBodyFatPercentage() == null
                 && goal.targetWaistCm() == null
                 && !StringUtils.hasText(goal.note())) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Cần nhập ít nhất một mục tiêu"
-            );
+            throw new AppException(ErrorCode.PACKAGE_GOAL_REQUIRED);
         }
     }
 

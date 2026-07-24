@@ -117,7 +117,7 @@ class BookingCapacityIntegrationTest {
             executor.shutdownNow();
         }
         assertThat(attempts).extracting(BookingAttempt::status)
-                .containsExactlyInAnyOrder(201, 400);
+                .containsExactlyInAnyOrder(201, 409);
         assertThat(count(
                 "SELECT COUNT(*) FROM bookings WHERE starts_at = ? "
                         + "AND status = 'ASSIGNED'",
@@ -129,7 +129,7 @@ class BookingCapacityIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         BookingAttempt loser = attempts.stream()
-                .filter(attempt -> attempt.status() == 400)
+                .filter(attempt -> attempt.status() == 409)
                 .findFirst()
                 .orElseThrow();
         UUID winnerBookingId = UUID.fromString(
@@ -152,9 +152,11 @@ class BookingCapacityIntegrationTest {
                         .with(jwtFor(loser.accountId()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingBody(SECOND_SLOT)))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("BOOKING_ALREADY_EXISTS_FOR_DAY"))
                 .andExpect(jsonPath("$.message")
-                        .value("Khách đã có một lịch tập trong ngày"));
+                        .value("Khách đã có lịch tập trong ngày"));
 
         UUID retryBookingId = UUID.fromString(
                 objectMapper.readTree(retry.body()).path("data").path("id").asText()
@@ -183,7 +185,9 @@ class BookingCapacityIntegrationTest {
         );
         mockMvc.perform(delete("/me/bookings/{id}", lockedBookingId)
                         .with(jwtFor(lockedCustomer.accountId())))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("BOOKING_CANCELLATION_LOCKED"))
                 .andExpect(jsonPath("$.message").value("Ca tập đã khóa hủy"));
 
         assertThat(count(
@@ -214,7 +218,8 @@ class BookingCapacityIntegrationTest {
                         .header("Idempotency-Key", "reschedule-failed")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingBody(FULL_TARGET_SLOT)))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BOOKING_SLOT_FULL"))
                 .andExpect(jsonPath("$.message").value("Ca tập đã đủ chỗ"));
         assertThat(statusOf(originalBookingId)).isEqualTo("ASSIGNED");
 

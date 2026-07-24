@@ -163,7 +163,8 @@ class CustomerScheduleIntegrationTest {
                         .with(jwtFor(customer.accountId()))
                         .param("week", "future"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code")
+                        .value("SCHEDULE_WEEK_TAB_INVALID"));
 
         mockMvc.perform(get("/me/schedule")
                         .with(jwtFor(UUID.fromString(

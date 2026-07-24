@@ -84,8 +84,9 @@ class BookingIntegrationTest {
                         .with(jwtFor(accountId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code")
+                        .value("BOOKING_ALREADY_EXISTS_FOR_DAY"));
 
         mockMvc.perform(get("/me/bookings").with(jwtFor(accountId)))
                 .andExpect(status().isOk())

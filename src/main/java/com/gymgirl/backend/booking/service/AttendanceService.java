@@ -46,38 +46,31 @@ public class AttendanceService {
         accessControlService.requireRole(actorId, RoleCode.PT);
         if (attendanceStatus != BookingStatus.CHECKED_IN
                 && attendanceStatus != BookingStatus.NO_SHOW) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Điểm danh chỉ nhận CHECKED_IN hoặc NO_SHOW"
-            );
+            throw new AppException(ErrorCode.ATTENDANCE_STATUS_INVALID);
         }
         Coach coach = coachRepository.findByUserAccountId(actorId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
         ClassSession session = classSessionRepository
                 .findByIdForUpdate(classSessionId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CLASS_SESSION_NOT_FOUND
+                ));
         if (!coach.getId().equals(session.getCoachId())) {
             throw new AppException(ErrorCode.ACCESS_DENIED);
         }
         if (session.getStatus() != ClassSessionStatus.PUBLISHED
                 && session.getStatus() != ClassSessionStatus.IN_PROGRESS) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Lớp không ở trạng thái cho phép điểm danh"
-            );
+            throw new AppException(ErrorCode.CLASS_SESSION_NOT_ATTENDABLE);
         }
 
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .filter(value -> classSessionId.equals(value.getClassSessionId()))
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND));
         if (booking.getStatus() == attendanceStatus) {
             return bookingMapper.toResponse(booking);
         }
         if (booking.getStatus() != BookingStatus.ASSIGNED) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "Booking đã được xử lý hoặc không thể điểm danh"
-            );
+            throw new AppException(ErrorCode.BOOKING_ATTENDANCE_NOT_ALLOWED);
         }
 
         BookingResponse before = bookingMapper.toResponse(booking);

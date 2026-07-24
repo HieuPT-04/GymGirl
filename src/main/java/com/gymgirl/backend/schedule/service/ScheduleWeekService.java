@@ -65,8 +65,7 @@ public class ScheduleWeekService {
         ScheduleWeek scheduleWeek = synchronize(branchId, weekStart, now);
         if (scheduleWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN) {
             throw new com.gymgirl.backend.exception.AppException(
-                    com.gymgirl.backend.exception.ErrorCode.INVALID_REQUEST,
-                    "Tuần này chưa mở hoặc đã khóa đăng ký"
+                    com.gymgirl.backend.exception.ErrorCode.BOOKING_WEEK_NOT_OPEN
             );
         }
         return scheduleWeek;
@@ -87,8 +86,8 @@ public class ScheduleWeekService {
         LocalDate weekStart = startsDate.with(java.time.DayOfWeek.MONDAY);
         if (!endsDate.with(java.time.DayOfWeek.MONDAY).equals(weekStart)) {
             throw new com.gymgirl.backend.exception.AppException(
-                    com.gymgirl.backend.exception.ErrorCode.INVALID_REQUEST,
-                    "Lịch rảnh phải nằm trong cùng một tuần"
+                    com.gymgirl.backend.exception.ErrorCode
+                            .COACH_AVAILABILITY_OUTSIDE_WEEK
             );
         }
         return synchronize(branchId, weekStart, now).getStatus()

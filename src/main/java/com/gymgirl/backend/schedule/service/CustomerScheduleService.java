@@ -67,15 +67,14 @@ public class CustomerScheduleService {
         accessControlService.requireRole(actorId, RoleCode.USER);
         ScheduleWeekTab tab = parseTab(requestedWeek);
         Customer customer = customerRepository.findByUserAccountId(actorId)
-                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
         CustomerPackage customerPackage = customerPackageRepository
                 .findByCustomerIdAndStatus(
                         customer.getId(),
                         CustomerPackageStatus.ACTIVE
                 )
                 .orElseThrow(() -> new AppException(
-                        ErrorCode.INVALID_REQUEST,
-                        "Khách hàng không có gói ACTIVE"
+                        ErrorCode.CUSTOMER_ACTIVE_PACKAGE_NOT_FOUND
                 ));
 
         Instant now = clock.instant();
@@ -298,10 +297,7 @@ public class CustomerScheduleService {
         try {
             return ScheduleWeekTab.from(value);
         } catch (IllegalArgumentException exception) {
-            throw new AppException(
-                    ErrorCode.INVALID_REQUEST,
-                    "week chỉ nhận current hoặc next"
-            );
+            throw new AppException(ErrorCode.SCHEDULE_WEEK_TAB_INVALID);
         }
     }
 }
