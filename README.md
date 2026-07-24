@@ -73,6 +73,39 @@ mới. FE phải thay cả access token và refresh token bằng cặp mới sau
   PT được phân và branch scope; không tin `userId`, role hoặc `branchId` do
   client gửi.
 
+## Cấu trúc package
+
+Project chia theo feature để mỗi nghiệp vụ nằm tập trung một chỗ:
+
+```text
+com.gymgirl.backend
+├── auth
+│   ├── controller
+│   ├── dto/request
+│   ├── dto/response
+│   ├── entity
+│   ├── mapper
+│   ├── repository
+│   ├── security
+│   └── service
+├── access
+│   ├── entity
+│   ├── model
+│   ├── repository
+│   └── service
+├── common
+│   └── mapper
+├── config
+├── exception
+└── security
+```
+
+Feature mới tiếp tục cùng quy ước, ví dụ
+`customer/{controller,dto,entity,mapper,repository,service}`. DTO ưu tiên
+`record`; service dùng constructor injection do Lombok sinh; JPA Entity không
+dùng `@Data`. Mapping Entity ↔ DTO dùng MapStruct với cấu hình báo lỗi khi bỏ
+sót target field.
+
 ## Quy tắc triển khai
 
 - Làm theo thứ tự trong [Task.md](Task.md).

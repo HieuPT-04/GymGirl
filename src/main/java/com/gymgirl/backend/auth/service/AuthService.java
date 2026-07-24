@@ -9,6 +9,7 @@ import com.gymgirl.backend.auth.dto.response.TokenResponse;
 import com.gymgirl.backend.auth.entity.OtpChallenge;
 import com.gymgirl.backend.auth.entity.RefreshSession;
 import com.gymgirl.backend.auth.entity.UserAccount;
+import com.gymgirl.backend.auth.mapper.AuthMapper;
 import com.gymgirl.backend.auth.repository.OtpChallengeRepository;
 import com.gymgirl.backend.auth.repository.RefreshSessionRepository;
 import com.gymgirl.backend.auth.repository.UserAccountRepository;
@@ -25,7 +26,6 @@ import com.gymgirl.backend.exception.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +46,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenCodec refreshTokenCodec;
     private final JwtTokenService jwtTokenService;
+    private final AuthMapper authMapper;
     private final OtpProperties otpProperties;
     private final JwtProperties jwtProperties;
     private final Clock clock;
@@ -94,7 +95,7 @@ public class AuthService {
                 now
         );
         otpChallengeRepository.save(challenge);
-        return toResponse(challenge);
+        return authMapper.toOtpChallengeResponse(challenge);
     }
 
     @Transactional
@@ -117,7 +118,6 @@ public class AuthService {
                 .orElseThrow(() -> new AppException(ErrorCode.ACCOUNT_NOT_REGISTERED));
         ensureActive(account);
         challenge.consume(now);
-        otpChallengeRepository.save(challenge);
         return createSession(account, request.deviceId(), now);
     }
 
@@ -158,10 +158,13 @@ public class AuthService {
         );
         refreshSessionRepository.save(replacement);
         current.rotateTo(replacement.getId(), now);
-        refreshSessionRepository.save(current);
 
         IssuedAccessToken accessToken = jwtTokenService.issue(account, replacement.getId());
-        return tokenResponse(accessToken, replacementToken.token(), replacement.getExpiresAt());
+        return authMapper.toTokenResponse(
+                accessToken,
+                replacementToken.token(),
+                replacement.getExpiresAt()
+        );
     }
 
     @Transactional
@@ -175,7 +178,6 @@ public class AuthService {
         }
         if (session.getRevokedAt() == null) {
             session.revoke(clock.instant());
-            refreshSessionRepository.save(session);
         }
     }
 
@@ -189,11 +191,7 @@ public class AuthService {
         UserAccount account = userAccountRepository.findById(authenticatedUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.ACCOUNT_NOT_REGISTERED));
         ensureActive(account);
-        List<String> roles = account.getRoles().stream()
-                .map(role -> role.getCode())
-                .sorted()
-                .toList();
-        return new MeResponse(account.getId(), account.getNormalizedPhone(), roles);
+        return authMapper.toMeResponse(account);
     }
 
     private TokenResponse createSession(UserAccount account, String deviceId, Instant now) {
@@ -208,7 +206,11 @@ public class AuthService {
         );
         refreshSessionRepository.save(session);
         IssuedAccessToken accessToken = jwtTokenService.issue(account, session.getId());
-        return tokenResponse(accessToken, refreshToken.token(), session.getExpiresAt());
+        return authMapper.toTokenResponse(
+                accessToken,
+                refreshToken.token(),
+                session.getExpiresAt()
+        );
     }
 
     private UserAccount findActiveAccount(String normalizedPhone) {
@@ -224,25 +226,4 @@ public class AuthService {
         }
     }
 
-    private OtpChallengeResponse toResponse(OtpChallenge challenge) {
-        return new OtpChallengeResponse(
-                challenge.getId(),
-                challenge.getExpiresAt(),
-                challenge.getResendAvailableAt()
-        );
-    }
-
-    private TokenResponse tokenResponse(
-            IssuedAccessToken accessToken,
-            String refreshToken,
-            Instant refreshExpiresAt
-    ) {
-        return new TokenResponse(
-                accessToken.token(),
-                refreshToken,
-                "Bearer",
-                accessToken.expiresAt(),
-                refreshExpiresAt
-        );
-    }
 }

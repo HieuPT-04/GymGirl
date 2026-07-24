@@ -28,6 +28,5 @@ public class SessionRevoker {
         List<RefreshSession> sessions =
                 refreshSessionRepository.findAllByUserIdAndRevokedAtIsNull(userId);
         sessions.forEach(session -> session.revoke(now));
-        refreshSessionRepository.saveAll(sessions);
     }
 }

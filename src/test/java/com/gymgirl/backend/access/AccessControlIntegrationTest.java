@@ -1,5 +1,7 @@
 package com.gymgirl.backend.access;
 
+import com.gymgirl.backend.access.model.PermissionCode;
+import com.gymgirl.backend.access.model.RoleCode;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
