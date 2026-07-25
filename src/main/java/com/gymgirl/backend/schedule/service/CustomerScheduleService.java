@@ -24,7 +24,6 @@ import com.gymgirl.backend.schedule.repository.CustomerScheduleSlotRow;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
@@ -33,6 +32,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -131,12 +131,18 @@ public class CustomerScheduleService {
     ) {
         boolean bookingOpen =
                 scheduleWeek.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
-        return IntStream.range(0, 7)
-                .boxed()
-                .flatMap(day -> IntStream.rangeClosed(7, 21)
-                        .mapToObj(hour -> lifecycle.at(
+        return Stream.iterate(
+                        bookingProperties.openingStart(),
+                        startsAt -> startsAt.isBefore(
+                                bookingProperties.openingEnd()
+                        ),
+                        startsAt -> startsAt.plusHours(1)
+                )
+                .flatMap(time -> IntStream.range(0, 7)
+                        .boxed()
+                        .map(day -> lifecycle.at(
                                 scheduleWeek.getWeekStart().plusDays(day),
-                                LocalTime.of(hour, 0)
+                                time
                         )))
                 .map(startsAt -> planningSlot(
                         startsAt,

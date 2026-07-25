@@ -27,12 +27,15 @@ public interface CoachRepository extends JpaRepository<Coach, UUID> {
             FROM coaches coach
             WHERE coach.branch_id = :branchId
               AND coach.status = 'ACTIVE'
-              AND EXISTS (
-                  SELECT 1
-                  FROM coach_availabilities availability
-                  WHERE availability.coach_id = coach.id
-                    AND availability.starts_at <= :startsAt
-                    AND availability.ends_at >= :endsAt
+              AND (
+                  coach.employment_type = 'FULL_TIME'
+                  OR EXISTS (
+                      SELECT 1
+                      FROM coach_availabilities availability
+                      WHERE availability.coach_id = coach.id
+                        AND availability.starts_at <= :startsAt
+                        AND availability.ends_at >= :endsAt
+                  )
               )
               AND NOT EXISTS (
                   SELECT 1
@@ -55,12 +58,15 @@ public interface CoachRepository extends JpaRepository<Coach, UUID> {
                 WHERE coach.id = :coachId
                   AND coach.branch_id = :branchId
                   AND coach.status = 'ACTIVE'
-                  AND EXISTS (
-                      SELECT 1
-                      FROM coach_availabilities availability
-                      WHERE availability.coach_id = coach.id
-                        AND availability.starts_at <= :startsAt
-                        AND availability.ends_at >= :endsAt
+                  AND (
+                      coach.employment_type = 'FULL_TIME'
+                      OR EXISTS (
+                          SELECT 1
+                          FROM coach_availabilities availability
+                          WHERE availability.coach_id = coach.id
+                            AND availability.starts_at <= :startsAt
+                            AND availability.ends_at >= :endsAt
+                      )
                   )
                   AND NOT EXISTS (
                       SELECT 1

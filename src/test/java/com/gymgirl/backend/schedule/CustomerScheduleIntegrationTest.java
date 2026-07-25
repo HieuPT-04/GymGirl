@@ -81,7 +81,7 @@ class CustomerScheduleIntegrationTest {
                 .isEqualTo("CUSTOMER_BOOKING_OPEN");
         assertThat(openData.path("planCode").asText())
                 .isEqualTo("GROUP_1_TO_5");
-        assertThat(openData.path("slots").size()).isEqualTo(105);
+        assertThat(openData.path("slots").size()).isEqualTo(119);
         assertThat(openData.path("slots").get(0).path("state").asText())
                 .isEqualTo("BOOKING_OPEN");
 

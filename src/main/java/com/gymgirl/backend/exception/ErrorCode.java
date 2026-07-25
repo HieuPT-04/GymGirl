@@ -72,7 +72,7 @@ public enum ErrorCode {
     BOOKING_RESCHEDULE_SAME_SLOT("Giờ mới phải khác giờ hiện tại", HttpStatus.BAD_REQUEST),
     BOOKING_TARGET_WEEK_NOT_OPEN("Tuần của lịch mới chưa mở đăng ký", HttpStatus.CONFLICT),
     BOOKING_SLOT_LOCKED("Ca tập đã khóa đăng ký", HttpStatus.CONFLICT),
-    BOOKING_SLOT_INVALID_TIME("Ca tập phải bắt đầu đúng giờ từ 07:00 đến 21:00", HttpStatus.BAD_REQUEST),
+    BOOKING_SLOT_INVALID_TIME("Ca tập phải bắt đầu đúng giờ trong giờ hoạt động", HttpStatus.BAD_REQUEST),
     BOOKING_SLOT_FULL("Ca tập đã đủ chỗ", HttpStatus.CONFLICT),
     ATTENDANCE_STATUS_INVALID("Điểm danh chỉ nhận CHECKED_IN hoặc NO_SHOW", HttpStatus.BAD_REQUEST),
     CLASS_SESSION_NOT_ATTENDABLE("Lớp không ở trạng thái cho phép điểm danh", HttpStatus.CONFLICT),

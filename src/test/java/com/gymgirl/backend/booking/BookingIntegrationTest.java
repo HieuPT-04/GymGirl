@@ -1,5 +1,7 @@
 package com.gymgirl.backend.booking;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -52,6 +54,9 @@ class BookingIntegrationTest {
     MockMvc mockMvc;
 
     @Autowired
+    ObjectMapper objectMapper;
+
+    @Autowired
     JdbcTemplate jdbcTemplate;
 
     @DynamicPropertySource
@@ -102,6 +107,22 @@ class BookingIntegrationTest {
     }
 
     @Test
+    void acceptsFirstAndLastOperatingSlotsOnly() throws Exception {
+        UUID openingCustomer = seedCustomerWithPackage();
+        UUID closingCustomer = seedCustomerWithPackage();
+        UUID afterHoursCustomer = seedCustomerWithPackage();
+
+        createBooking(openingCustomer, "2026-07-26T22:00:00Z")
+                .andExpect(status().isCreated());
+        createBooking(closingCustomer, "2026-07-27T14:00:00Z")
+                .andExpect(status().isCreated());
+        createBooking(afterHoursCustomer, "2026-07-27T15:00:00Z")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code")
+                        .value("BOOKING_SLOT_INVALID_TIME"));
+    }
+
+    @Test
     void adminCannotUseCustomerSelfBookingApi() throws Exception {
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(OWNER_ADMIN_ID))
@@ -111,6 +132,16 @@ class BookingIntegrationTest {
                                 """))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions createBooking(
+            UUID accountId,
+            String startsAt
+    ) throws Exception {
+        return mockMvc.perform(post("/me/bookings")
+                .with(jwtFor(accountId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"startsAt\":\"%s\"}".formatted(startsAt)));
     }
 
     @Test
@@ -130,6 +161,7 @@ class BookingIntegrationTest {
                 Instant.parse(startsAt),
                 Instant.parse("2026-07-27T13:00:00Z")
         );
+        seedFullTimeCoach();
         UUID scheduleWeekId = jdbcTemplate.queryForObject(
                 "SELECT id FROM schedule_weeks WHERE branch_id = ? "
                         + "AND week_start = DATE '2026-07-27'",
@@ -137,17 +169,25 @@ class BookingIntegrationTest {
                 DEFAULT_BRANCH_ID
         );
 
-        mockMvc.perform(get("/booking-demands")
+        var result = mockMvc.perform(
+                        get("/booking-demands")
                         .with(jwtFor(OWNER_ADMIN_ID))
                         .param("branchId", DEFAULT_BRANCH_ID.toString())
                         .param("scheduleWeekId", scheduleWeekId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].bookingCount").value(6))
-                .andExpect(jsonPath("$.data[0].classCount").value(2))
-                .andExpect(jsonPath("$.data[0].projectedSlots").value(10))
-                .andExpect(jsonPath("$.data[0].requiredCoachCount").value(2))
-                .andExpect(jsonPath("$.data[0].availableCoachCountAtSlot").value(1))
-                .andExpect(jsonPath("$.data[0].missingCoachCountAtSlot").value(1));
+                .andReturn();
+        JsonNode demand = demandFor(
+                objectMapper.readTree(
+                        result.getResponse().getContentAsByteArray()
+                ).path("data"),
+                startsAt
+        );
+        assertThat(demand.path("bookingCount").asInt()).isEqualTo(6);
+        assertThat(demand.path("classCount").asInt()).isEqualTo(2);
+        assertThat(demand.path("projectedSlots").asInt()).isEqualTo(10);
+        assertThat(demand.path("requiredCoachCount").asInt()).isEqualTo(2);
+        assertThat(demand.path("availableCoachCountAtSlot").asInt()).isEqualTo(2);
+        assertThat(demand.path("missingCoachCountAtSlot").asInt()).isZero();
     }
 
     private UUID seedCustomerWithPackage() {
@@ -205,6 +245,15 @@ class BookingIntegrationTest {
         return accountId;
     }
 
+    private JsonNode demandFor(JsonNode demands, String startsAt) {
+        for (JsonNode demand : demands) {
+            if (startsAt.equals(demand.path("startsAt").asText())) {
+                return demand;
+            }
+        }
+        throw new AssertionError("Không tìm thấy nhu cầu cho ca " + startsAt);
+    }
+
     private void seedAvailableCoach(Instant startsAt, Instant endsAt) {
         UUID accountId = UUID.randomUUID();
         UUID coachId = UUID.randomUUID();
@@ -242,6 +291,32 @@ class BookingIntegrationTest {
                 Timestamp.from(startsAt),
                 Timestamp.from(endsAt),
                 accountId
+        );
+    }
+
+    private void seedFullTimeCoach() {
+        UUID accountId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO user_accounts (id, normalized_phone, status) "
+                        + "VALUES (?, ?, 'ACTIVE')",
+                accountId,
+                "06" + accountId.toString().replace("-", "").substring(0, 8)
+        );
+        jdbcTemplate.update(
+                "INSERT INTO user_roles (user_id, role_id) "
+                        + "SELECT ?, id FROM roles WHERE code = 'PT'",
+                accountId
+        );
+        jdbcTemplate.update(
+                """
+                INSERT INTO coaches (
+                    id, user_account_id, branch_id, full_name,
+                    employment_type, status
+                ) VALUES (?, ?, ?, 'PT toàn thời gian', 'FULL_TIME', 'ACTIVE')
+                """,
+                UUID.randomUUID(),
+                accountId,
+                DEFAULT_BRANCH_ID
         );
     }
 

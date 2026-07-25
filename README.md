@@ -310,7 +310,8 @@ thái theo thời gian; chạy lại không tạo bản ghi trùng.
 ## Đăng ký ca tập
 
 USER gửi `startsAt` qua `POST /me/bookings`; backend tự lấy khách, chi nhánh
-và loại gói ACTIVE. Ca dài một giờ, bắt đầu đúng giờ từ 07:00 đến 21:00 và
+và loại gói ACTIVE. Ca dài một giờ, bắt đầu đúng giờ từ 05:00 đến 21:00
+(kết thúc lúc 22:00) và
 nhận đăng ký ban đầu khi tuần ở `CUSTOMER_BOOKING_OPEN`. Sau publish, request
 chỉ thành công khi một lớp đúng loại gói còn chỗ; backend khóa lớp trong
 transaction nên hai khách không thể cùng chiếm chỗ cuối. `GET /me/bookings`
@@ -356,7 +357,7 @@ USER gọi `GET /me/schedule?week=current|next`. Backend tự lấy gói `ACTIVE
 chi nhánh và loại gói của tài khoản; client không truyền các ID này nên không
 thể xem nhầm lịch của khách hoặc loại gói khác.
 
-Trước publish, API trả đủ các ca 07:00–22:00 của bảy ngày cùng trạng thái
+Trước publish, API trả đủ các ca 05:00–22:00 của bảy ngày cùng trạng thái
 `BOOKING_OPEN`, `REGISTERED`, `NOT_OPEN` hoặc `LOCKED`. Sau publish chỉ trả
 các khung giờ đã mở cho đúng loại gói, kèm `remainingCapacity` và trạng thái
 `AVAILABLE`/`FULL`. Ca cách giờ hiện tại dưới 60 phút luôn có

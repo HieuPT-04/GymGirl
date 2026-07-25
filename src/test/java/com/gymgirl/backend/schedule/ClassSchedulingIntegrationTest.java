@@ -101,7 +101,7 @@ class ClassSchedulingIntegrationTest {
         JsonNode sessions = body(created).path("data");
         UUID firstSessionId = UUID.fromString(sessions.get(0).path("id").asText());
         UUID secondSessionId = UUID.fromString(sessions.get(1).path("id").asText());
-        UUID firstCoachId = seedAvailableCoach();
+        UUID firstCoachId = seedFullTimeCoach();
         UUID secondCoachId = seedAvailableCoach();
 
         assignCoach(firstSessionId, firstCoachId, 200);
@@ -277,6 +277,29 @@ class ClassSchedulingIntegrationTest {
                 Timestamp.from(SLOT_START),
                 Timestamp.from(SLOT_START.plusSeconds(3600)),
                 accountId
+        );
+        return coachId;
+    }
+
+    private UUID seedFullTimeCoach() {
+        UUID accountId = UUID.randomUUID();
+        UUID coachId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO user_accounts (id, normalized_phone, status) "
+                        + "VALUES (?, ?, 'ACTIVE')",
+                accountId,
+                "07" + accountId.toString().replace("-", "").substring(0, 8)
+        );
+        jdbcTemplate.update(
+                """
+                INSERT INTO coaches (
+                    id, user_account_id, branch_id, full_name,
+                    employment_type, status
+                ) VALUES (?, ?, ?, 'PT toàn thời gian', 'FULL_TIME', 'ACTIVE')
+                """,
+                coachId,
+                accountId,
+                DEFAULT_BRANCH_ID
         );
         return coachId;
     }

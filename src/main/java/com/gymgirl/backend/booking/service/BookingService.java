@@ -317,8 +317,10 @@ public class BookingService {
         if (local.getMinute() != 0
                 || local.getSecond() != 0
                 || local.getNano() != 0
-                || local.getHour() < 7
-                || local.getHour() > 21) {
+                || local.toLocalTime().isBefore(bookingProperties.openingStart())
+                || local.toLocalTime().plusHours(1).isAfter(
+                        bookingProperties.openingEnd()
+                )) {
             throw new AppException(ErrorCode.BOOKING_SLOT_INVALID_TIME);
         }
     }

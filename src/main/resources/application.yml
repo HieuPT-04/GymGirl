@@ -41,6 +41,8 @@ app:
     max-sends-per-hour: ${OTP_MAX_SENDS_PER_HOUR:5}
   booking:
     lock-minutes: ${BOOKING_LOCK_MINUTES:60}
+    opening-start: ${BOOKING_OPENING_START:05:00}
+    opening-end: ${BOOKING_OPENING_END:22:00}
   scheduler:
     timezone: ${APP_TIMEZONE:Asia/Ho_Chi_Minh}
     reminder-before-minutes: ${REMINDER_BEFORE_MINUTES:120}
