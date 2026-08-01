@@ -10,10 +10,12 @@ import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingDemandRow;
 import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.outbox.entity.OutboxEvent;
 import com.gymgirl.backend.outbox.repository.OutboxEventRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.dto.response.PublishScheduleResponse;
 import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.entity.SchedulePublishRequest;
@@ -43,7 +45,9 @@ public class SchedulePublicationService {
     private final SchedulePublishRequestRepository publishRequestRepository;
     private final BookingRepository bookingRepository;
     private final CoachRepository coachRepository;
+    private final CustomerRepository customerRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final UserNotificationService notificationService;
     private final AccessControlService accessControlService;
     private final AuditLogService auditLogService;
     private final ScheduleWeekLifecycle lifecycle;
@@ -96,6 +100,7 @@ public class SchedulePublicationService {
         ));
         PublishScheduleResponse response = response(week);
         savePublishedEvent(week, response, now);
+        notifyAssignedCustomers(week);
         auditLogService.append(new AuditEvent(
                 actorId,
                 week.getBranchId(),
@@ -107,6 +112,26 @@ public class SchedulePublicationService {
                 null
         ));
         return response;
+    }
+
+    private void notifyAssignedCustomers(ScheduleWeek week) {
+        bookingRepository
+                .findAllByScheduleWeekIdOrderByStartsAtAscCreatedAtAsc(
+                        week.getId()
+                )
+                .stream()
+                .filter(booking -> booking.getStatus() == BookingStatus.ASSIGNED)
+                .forEach(booking -> customerRepository
+                        .findUserAccountIdByCustomerId(booking.getCustomerId())
+                        .ifPresent(userAccountId -> notificationService.create(
+                                userAccountId,
+                                week.getBranchId(),
+                                "BOOKING_ASSIGNED",
+                                "Lịch tập đã được xác nhận",
+                                "Phòng gym đã phân PT cho buổi tập của bạn.",
+                                "Booking",
+                                booking.getId().toString()
+                        )));
     }
 
     private void validateSessionsMatchDemand(

@@ -26,6 +26,8 @@ import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.schedule.model.ClassSessionStatus;
+import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,6 +49,7 @@ public class CoachService {
     private final RoleRepository roleRepository;
     private final AccessControlService accessControlService;
     private final ScheduleWeekService scheduleWeekService;
+    private final ClassSessionRepository classSessionRepository;
     private final CoachMapper coachMapper;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
@@ -224,6 +227,50 @@ public class CoachService {
                 normalizedReason(request.overrideReason())
         ));
         return response;
+    }
+
+    @Transactional
+    public void deleteAvailability(UUID actorId, UUID availabilityId) {
+        CoachAvailability availability = availabilityRepository
+                .findById(availabilityId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.COACH_AVAILABILITY_NOT_FOUND
+                ));
+        Coach coach = accessibleCoach(actorId, availability.getCoachId(), true);
+        requireAvailabilityWindow(
+                actorId,
+                coach,
+                availability.getStartsAt(),
+                availability.getEndsAt(),
+                null
+        );
+        if (classSessionRepository
+                .existsByCoachIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThan(
+                        coach.getId(),
+                        List.of(
+                                ClassSessionStatus.DRAFT,
+                                ClassSessionStatus.PUBLISHED,
+                                ClassSessionStatus.IN_PROGRESS
+                        ),
+                        availability.getEndsAt(),
+                        availability.getStartsAt()
+                )) {
+            throw new AppException(
+                    ErrorCode.COACH_AVAILABILITY_HAS_ASSIGNED_CLASSES
+            );
+        }
+        CoachTimeRangeResponse before = coachMapper.toResponse(availability);
+        availabilityRepository.delete(availability);
+        auditLogService.append(new AuditEvent(
+                actorId,
+                coach.getBranchId(),
+                "COACH_AVAILABILITY_DELETED",
+                "CoachAvailability",
+                availabilityId.toString(),
+                objectMapper.valueToTree(before),
+                null,
+                null
+        ));
     }
 
     @Transactional

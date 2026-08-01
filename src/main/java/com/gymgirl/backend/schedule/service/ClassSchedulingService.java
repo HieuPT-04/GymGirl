@@ -156,6 +156,32 @@ public class ClassSchedulingService {
         return response(session);
     }
 
+    @Transactional
+    public ClassSessionResponse unassignCoach(UUID actorId, UUID classSessionId) {
+        ClassSession session = classSessionRepository.findById(classSessionId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CLASS_SESSION_NOT_FOUND
+                ));
+        ScheduleWeek week = requireSchedulingWeek(
+                actorId,
+                session.getScheduleWeekId(),
+                clock.instant()
+        );
+        UUID previousCoachId = session.getCoachId();
+        session.unassignCoach(clock.instant());
+        audit(
+                actorId,
+                week,
+                "CLASS_SESSION_COACH_UNASSIGNED",
+                session.getId(),
+                objectMapper.valueToTree(Map.of(
+                        "previousCoachId",
+                        previousCoachId == null ? "" : previousCoachId.toString()
+                ))
+        );
+        return response(session);
+    }
+
     private ScheduleWeek requireSchedulingWeek(
             UUID actorId,
             UUID scheduleWeekId,

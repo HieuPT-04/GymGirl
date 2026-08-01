@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -139,6 +140,36 @@ class FinalAssessmentIntegrationTest {
                 Timestamp.from(NOW),
                 Timestamp.from(NOW)
         );
+        jdbcTemplate.update(
+                """
+                INSERT INTO payments (
+                    id, customer_id, customer_package_id, branch_id,
+                    amount_vnd, payment_method, status, payment_reference,
+                    received_by, paid_at, created_at
+                ) VALUES (?, ?, ?, ?, 2600000, 'CASH', 'PAID', ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(),
+                customerId,
+                customerPackageId,
+                BRANCH_ID,
+                "assessment-payment-" + customerPackageId,
+                ADMIN_ID,
+                Timestamp.from(NOW),
+                Timestamp.from(NOW)
+        );
+        jdbcTemplate.update(
+                """
+                INSERT INTO training_goals (
+                    id, customer_package_id, target_weight_kg,
+                    target_body_fat_percentage, target_waist_cm, note,
+                    created_at, updated_at
+                ) VALUES (?, ?, 60, 25, 74, 'Mục tiêu kiểm thử', ?, ?)
+                """,
+                UUID.randomUUID(),
+                customerPackageId,
+                Timestamp.from(NOW),
+                Timestamp.from(NOW)
+        );
         seedLastCompletedSession(
                 customerId,
                 lastCoachId,
@@ -161,6 +192,46 @@ class FinalAssessmentIntegrationTest {
         );
         assertThat(firstSubmission.path("data").path("changes")
                 .path("bmi").decimalValue()).isNegative();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM customer_packages WHERE id = ?",
+                String.class,
+                customerPackageId
+        )).isEqualTo("AWAITING_ASSESSMENT");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM final_assessments "
+                        + "WHERE customer_package_id = ?",
+                Integer.class,
+                customerPackageId
+        )).isEqualTo(1);
+        UUID persistedCoachId = jdbcTemplate.queryForObject(
+                "SELECT id FROM coaches WHERE user_account_id = ?",
+                UUID.class,
+                lastCoachAccountId
+        );
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT assigned_coach_id FROM final_assessments "
+                        + "WHERE customer_package_id = ?",
+                UUID.class,
+                customerPackageId
+        )).isEqualTo(persistedCoachId);
+
+        mockMvc.perform(get("/me/coach/final-assessments")
+                        .with(jwt().jwt(token ->
+                                token.subject(lastCoachAccountId.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].customerPackage.id")
+                        .value(customerPackageId.toString()))
+                .andExpect(jsonPath("$.data[0].assessment.status")
+                        .value("SUBMITTED"));
+        mockMvc.perform(get("/admin/final-assessments")
+                        .param("branchId", BRANCH_ID.toString())
+                        .with(jwt().jwt(token ->
+                                token.subject(ADMIN_ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].customerPackage.id")
+                        .value(customerPackageId.toString()))
+                .andExpect(jsonPath("$.data[0].assessment.status")
+                        .value("SUBMITTED"));
 
         review("REJECT", null)
                 .andExpect(status().isBadRequest())

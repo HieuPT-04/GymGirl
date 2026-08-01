@@ -30,6 +30,13 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
     );
 
     List<ClassSession>
+            findAllByCoachIdAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAsc(
+                    UUID coachId,
+                    Instant startsAt,
+                    Instant endsAt
+            );
+
+    List<ClassSession>
             findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndCapacityOrderByCreatedAtAsc(
                     UUID scheduleWeekId,
                     Instant startsAt,
@@ -47,6 +54,13 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
     boolean existsByCoachIdAndIdNotAndStartsAtLessThanAndEndsAtGreaterThan(
             UUID coachId,
             UUID id,
+            Instant endsAt,
+            Instant startsAt
+    );
+
+    boolean existsByCoachIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThan(
+            UUID coachId,
+            Collection<ClassSessionStatus> statuses,
             Instant endsAt,
             Instant startsAt
     );

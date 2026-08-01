@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.booking.model.BookingStatus;
+import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.catalog.entity.PackagePlan;
 import com.gymgirl.backend.catalog.model.PackagePlanStatus;
 import com.gymgirl.backend.catalog.repository.PackagePlanRepository;
@@ -48,6 +50,7 @@ public class CustomerPackageService {
             );
 
     private final CustomerPackageRepository customerPackageRepository;
+    private final BookingRepository bookingRepository;
     private final CustomerRepository customerRepository;
     private final PackagePlanRepository packagePlanRepository;
     private final AccessControlService accessControlService;
@@ -157,6 +160,66 @@ public class CustomerPackageService {
                 .stream()
                 .map(customerPackageMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public CustomerPackageResponse changeStatus(
+            UUID actorId,
+            UUID customerPackageId,
+            CustomerPackageStatus targetStatus,
+            String reason
+    ) {
+        CustomerPackage customerPackage = customerPackageRepository
+                .findById(customerPackageId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
+                ));
+        accessControlService.requireAdminBranchAccess(
+                actorId,
+                customerPackage.getBranchId()
+        );
+        CustomerPackageStatus before = customerPackage.getStatus();
+        Instant now = clock.instant();
+        try {
+            if (targetStatus == CustomerPackageStatus.PAUSED) {
+                if (bookingRepository.existsByCustomerPackageIdAndStatusIn(
+                        customerPackageId,
+                        EnumSet.of(
+                                BookingStatus.REGISTERED,
+                                BookingStatus.ASSIGNED,
+                                BookingStatus.CHECKED_IN
+                        )
+                )) {
+                    throw new AppException(
+                            ErrorCode.CUSTOMER_PACKAGE_HAS_ACTIVE_BOOKINGS
+                    );
+                }
+                customerPackage.pause(now);
+            } else if (targetStatus == CustomerPackageStatus.ACTIVE) {
+                customerPackage.resume(now);
+            } else {
+                throw new AppException(
+                        ErrorCode.CUSTOMER_PACKAGE_STATUS_CHANGE_NOT_ALLOWED
+                );
+            }
+        } catch (IllegalStateException exception) {
+            throw new AppException(
+                    ErrorCode.CUSTOMER_PACKAGE_STATUS_CHANGE_NOT_ALLOWED
+            );
+        }
+        CustomerPackageResponse response =
+                customerPackageMapper.toResponse(customerPackage);
+        auditLogService.append(new AuditEvent(
+                actorId,
+                customerPackage.getBranchId(),
+                "CUSTOMER_PACKAGE_STATUS_CHANGED",
+                "CustomerPackage",
+                customerPackageId.toString(),
+                objectMapper.createObjectNode().put("status", before.name()),
+                objectMapper.createObjectNode().put("status", targetStatus.name()),
+                reason.trim()
+        ));
+        return response;
     }
 
     private void requireGoal(TrainingGoalRequest goal) {

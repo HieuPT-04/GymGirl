@@ -23,6 +23,15 @@ public interface CustomerPackageRepository
     @EntityGraph(attributePaths = {"payment", "measurements", "goal"})
     List<CustomerPackage> findAllByCustomerIdOrderByCreatedAtDesc(UUID customerId);
 
+    @EntityGraph(attributePaths = {"payment", "measurements", "goal"})
+    List<CustomerPackage> findAllByBranchIdAndStatusOrderByUpdatedAtAsc(
+            UUID branchId,
+            CustomerPackageStatus status
+    );
+
+    @EntityGraph(attributePaths = {"payment", "measurements", "goal"})
+    List<CustomerPackage> findAllByBranchIdOrderByUpdatedAtDesc(UUID branchId);
+
     boolean existsByCustomerIdAndStatusIn(
             UUID customerId,
             Collection<CustomerPackageStatus> statuses

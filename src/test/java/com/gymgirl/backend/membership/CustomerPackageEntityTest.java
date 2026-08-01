@@ -69,4 +69,49 @@ class CustomerPackageEntityTest {
         assertThat(customerPackage.getGoal().getTargetWeightKg())
                 .isEqualByComparingTo("58.00");
     }
+
+    @Test
+    void pausesAndResumesOnlyFromExpectedState() {
+        PackagePlan plan = mock(PackagePlan.class);
+        when(plan.getId()).thenReturn(UUID.randomUUID());
+        when(plan.getCode()).thenReturn("GROUP_1_TO_5");
+        when(plan.getName()).thenReturn("Gói nhóm");
+        when(plan.getPriceVnd()).thenReturn(2_600_000L);
+        when(plan.getCapacity()).thenReturn(5);
+        when(plan.getTotalSessions()).thenReturn(12);
+        CustomerPackage customerPackage = new CustomerPackage(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                plan,
+                "pause-test-key",
+                "fingerprint",
+                UUID.randomUUID(),
+                PaymentMethod.CASH,
+                null,
+                new CustomerPackage.MeasurementValues(
+                        new BigDecimal("160"),
+                        new BigDecimal("60"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null
+                ),
+                new CustomerPackage.GoalValues(null, null, null, "Khỏe hơn"),
+                Instant.parse("2026-07-24T07:00:00Z")
+        );
+
+        customerPackage.pause(Instant.parse("2026-07-25T07:00:00Z"));
+        assertThat(customerPackage.getStatus())
+                .isEqualTo(CustomerPackageStatus.PAUSED);
+
+        customerPackage.resume(Instant.parse("2026-07-26T07:00:00Z"));
+        assertThat(customerPackage.getStatus())
+                .isEqualTo(CustomerPackageStatus.ACTIVE);
+    }
 }

@@ -30,6 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -50,11 +51,11 @@ class CompleteGymFlowE2ETest {
     private static final String CUSTOMER_PHONE = "0901112233";
     private static final String COACH_PHONE = "0901112244";
     private static final Instant BOOKING_TIME =
-            Instant.parse("2026-07-24T08:00:00Z");
+            Instant.parse("2026-07-31T08:00:00Z");
     private static final Instant SCHEDULING_TIME =
-            Instant.parse("2026-07-26T11:30:00Z");
+            Instant.parse("2026-08-02T11:30:00Z");
     private static final Instant SLOT_START =
-            Instant.parse("2026-07-27T11:00:00Z");
+            Instant.parse("2026-08-03T11:00:00Z");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES =
@@ -201,6 +202,17 @@ class CompleteGymFlowE2ETest {
                         .header("Idempotency-Key", "e2e-publish"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.assignedBookingCount").value(1));
+
+        mockMvc.perform(get("/me/bookings")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(customerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].customerPackageId")
+                        .value(customerPackageId.toString()))
+                .andExpect(jsonPath("$.data[0].classSessionId")
+                        .value(classSessionId.toString()))
+                .andExpect(jsonPath("$.data[0].coachId")
+                        .value(coachId.toString()))
+                .andExpect(jsonPath("$.data[0].coachName").value("PT E2E"));
 
         jdbcTemplate.update(
                 """

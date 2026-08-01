@@ -82,6 +82,11 @@ public class ClassSession {
         this.updatedAt = now;
     }
 
+    public void unassignCoach(Instant now) {
+        this.coachId = null;
+        this.updatedAt = now;
+    }
+
     public void publish(Instant now) {
         this.status = ClassSessionStatus.PUBLISHED;
         this.updatedAt = now;

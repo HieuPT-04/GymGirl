@@ -15,6 +15,8 @@ import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.booking.repository.BookingRescheduleRequestRepository;
 import com.gymgirl.backend.config.properties.BookingProperties;
+import com.gymgirl.backend.coach.entity.Coach;
+import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.customer.entity.Customer;
 import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
@@ -57,6 +59,7 @@ public class BookingService {
     private final CustomerRepository customerRepository;
     private final CustomerPackageRepository customerPackageRepository;
     private final ClassSessionRepository classSessionRepository;
+    private final CoachRepository coachRepository;
     private final ScheduleWeekService scheduleWeekService;
     private final AccessControlService accessControlService;
     private final BookingMapper bookingMapper;
@@ -121,7 +124,7 @@ public class BookingService {
             assignPublishedSlot(booking, customerPackage);
         }
         bookingRepository.save(booking);
-        BookingResponse response = bookingMapper.toResponse(booking);
+        BookingResponse response = toResponse(booking);
         auditLogService.append(new AuditEvent(
                 actorId,
                 customerPackage.getBranchId(),
@@ -155,9 +158,9 @@ public class BookingService {
         )) {
             throw new AppException(ErrorCode.BOOKING_CANCELLATION_LOCKED);
         }
-        BookingResponse before = bookingMapper.toResponse(booking);
+        BookingResponse before = toResponse(booking);
         booking.cancel(now);
-        BookingResponse response = bookingMapper.toResponse(booking);
+        BookingResponse response = toResponse(booking);
         auditLogService.append(new AuditEvent(
                 actorId,
                 booking.getBranchId(),
@@ -198,7 +201,7 @@ public class BookingService {
             if (!existing.getTargetStartsAt().equals(request.startsAt())) {
                 throw new AppException(ErrorCode.BOOKING_IDEMPOTENCY_CONFLICT);
             }
-            return bookingMapper.toResponse(
+            return toResponse(
                     bookingRepository.findById(existing.getResultBookingId())
                             .orElseThrow(() -> new AppException(
                                     ErrorCode.BOOKING_NOT_FOUND
@@ -271,7 +274,7 @@ public class BookingService {
             assignPublishedSlot(replacement, customerPackage);
         }
         bookingRepository.save(replacement);
-        BookingResponse before = bookingMapper.toResponse(original);
+        BookingResponse before = toResponse(original);
         original.cancel(now);
         rescheduleRequestRepository.save(new BookingRescheduleRequest(
                 UUID.randomUUID(),
@@ -282,7 +285,7 @@ public class BookingService {
                 now
         ));
 
-        BookingResponse response = bookingMapper.toResponse(replacement);
+        BookingResponse response = toResponse(replacement);
         auditLogService.append(new AuditEvent(
                 actorId,
                 original.getBranchId(),
@@ -305,8 +308,36 @@ public class BookingService {
                         customer.getId()
                 )
                 .stream()
-                .map(bookingMapper::toResponse)
+                .map(this::toResponse)
                 .toList();
+    }
+
+    private BookingResponse toResponse(Booking booking) {
+        BookingResponse response = bookingMapper.toResponse(booking);
+        if (booking.getClassSessionId() == null) {
+            return response;
+        }
+
+        ClassSession session = classSessionRepository
+                .findById(booking.getClassSessionId())
+                .orElse(null);
+        if (session == null || session.getCoachId() == null) {
+            return response;
+        }
+
+        Coach coach = coachRepository.findById(session.getCoachId()).orElse(null);
+        return new BookingResponse(
+                response.id(),
+                response.scheduleWeekId(),
+                response.customerPackageId(),
+                response.classSessionId(),
+                session.getCoachId(),
+                coach == null ? null : coach.getFullName(),
+                response.planCode(),
+                response.startsAt(),
+                response.endsAt(),
+                response.status()
+        );
     }
 
     private void validateSlot(Instant startsAt, Instant now) {

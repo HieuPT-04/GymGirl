@@ -15,11 +15,13 @@ import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.coach.entity.Coach;
 import com.gymgirl.backend.coach.model.CoachStatus;
 import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -35,9 +37,11 @@ public class FinalAssessmentService {
     private final FinalAssessmentRepository finalAssessmentRepository;
     private final CustomerPackageRepository customerPackageRepository;
     private final CoachRepository coachRepository;
+    private final CustomerRepository customerRepository;
     private final AccessControlService accessControlService;
     private final FinalAssessmentMapper finalAssessmentMapper;
     private final AuditLogService auditLogService;
+    private final UserNotificationService notificationService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -182,6 +186,23 @@ public class FinalAssessmentService {
                         : "FINAL_ASSESSMENT_REJECTED",
                 response
         );
+        customerRepository.findUserAccountIdByCustomerId(
+                customerPackage.getCustomerId()
+        ).ifPresent(userAccountId -> notificationService.create(
+                userAccountId,
+                customerPackage.getBranchId(),
+                request.decision() == AssessmentDecision.APPROVE
+                        ? "FINAL_ASSESSMENT_APPROVED"
+                        : "FINAL_ASSESSMENT_REJECTED",
+                request.decision() == AssessmentDecision.APPROVE
+                        ? "Kết quả 12 buổi đã sẵn sàng"
+                        : "Phiếu cuối gói cần chỉnh sửa",
+                request.decision() == AssessmentDecision.APPROVE
+                        ? "Admin đã duyệt số đo cuối gói. Bạn có thể xem kết quả trong Tiến trình."
+                        : "Admin đã trả phiếu để PT kiểm tra lại.",
+                "FinalAssessment",
+                response.id().toString()
+        ));
         return response;
     }
 

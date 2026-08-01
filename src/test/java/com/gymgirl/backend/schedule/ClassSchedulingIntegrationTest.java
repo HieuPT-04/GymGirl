@@ -34,6 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -104,6 +105,16 @@ class ClassSchedulingIntegrationTest {
         UUID firstCoachId = seedFullTimeCoach();
         UUID secondCoachId = seedAvailableCoach();
 
+        mockMvc.perform(get(
+                        "/schedule-weeks/{id}/operations",
+                        scheduleWeekId
+                ).with(adminJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessions.length()").value(2))
+                .andExpect(jsonPath("$.data.bookings.length()").value(6))
+                .andExpect(jsonPath("$.data.bookings[0].customerId").exists())
+                .andExpect(jsonPath("$.data.bookings[0].customerPackageId").exists());
+
         assignCoach(firstSessionId, firstCoachId, 200);
         assignCoach(secondSessionId, firstCoachId, 409);
 
@@ -145,6 +156,16 @@ class ClassSchedulingIntegrationTest {
                 "SELECT COUNT(*) FROM class_sessions WHERE status = 'PUBLISHED'"
         )).isEqualTo(2);
         assertThat(count("SELECT COUNT(*) FROM outbox_events")).isEqualTo(1);
+
+        mockMvc.perform(get(
+                        "/schedule-weeks/{id}/operations",
+                        scheduleWeekId
+                ).with(adminJwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.week.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.sessions[0].status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.bookings[0].status").value("ASSIGNED"))
+                .andExpect(jsonPath("$.data.bookings[0].classSessionId").exists());
         assertThat(count(
                 "SELECT COUNT(*) FROM audit_logs "
                         + "WHERE action = 'SCHEDULE_WEEK_PUBLISHED'"

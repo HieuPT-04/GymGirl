@@ -241,6 +241,22 @@ public class CustomerPackage {
         updatedAt = now;
     }
 
+    public void pause(Instant now) {
+        if (status != CustomerPackageStatus.ACTIVE) {
+            throw new IllegalStateException("Only active package can be paused");
+        }
+        status = CustomerPackageStatus.PAUSED;
+        updatedAt = now;
+    }
+
+    public void resume(Instant now) {
+        if (status != CustomerPackageStatus.PAUSED) {
+            throw new IllegalStateException("Only paused package can be resumed");
+        }
+        status = CustomerPackageStatus.ACTIVE;
+        updatedAt = now;
+    }
+
     private PackageMeasurement measurement(MeasurementType type) {
         return measurements.stream()
                 .filter(item -> item.getMeasurementType() == type)

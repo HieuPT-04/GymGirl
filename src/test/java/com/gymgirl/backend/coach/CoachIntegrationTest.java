@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -123,6 +124,19 @@ class CoachIntegrationTest {
                 .andExpect(jsonPath("$.data.startsAt")
                         .value("2026-07-27T12:00:00Z"));
 
+        mockMvc.perform(delete("/coach-availabilities/{id}", availabilityId)
+                        .with(jwtFor(accountId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message")
+                        .value("Hủy lịch rảnh thành công"));
+
+        mockMvc.perform(delete("/coach-availabilities/{id}", availabilityId)
+                        .with(jwtFor(accountId)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code")
+                        .value("COACH_AVAILABILITY_NOT_FOUND"));
+
         mockMvc.perform(post("/coaches/{id}/availabilities", coachId)
                         .with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -164,7 +178,7 @@ class CoachIntegrationTest {
                         .param("from", "2026-07-27T00:00:00Z")
                         .param("to", "2026-07-28T00:00:00Z"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(2));
+                .andExpect(jsonPath("$.data.length()").value(1));
     }
 
     private JsonNode response(MvcResult result) throws Exception {

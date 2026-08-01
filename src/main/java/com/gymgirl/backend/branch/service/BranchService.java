@@ -6,10 +6,12 @@ import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.branch.dto.request.CreateBranchRequest;
+import com.gymgirl.backend.branch.dto.response.BranchOperationSettingsResponse;
 import com.gymgirl.backend.branch.dto.response.BranchResponse;
 import com.gymgirl.backend.branch.entity.GymBranch;
 import com.gymgirl.backend.branch.mapper.BranchMapper;
 import com.gymgirl.backend.branch.repository.GymBranchRepository;
+import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import java.time.Clock;
@@ -31,6 +33,7 @@ public class BranchService {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final BookingProperties bookingProperties;
 
     @Transactional
     public BranchResponse create(UUID actorId, CreateBranchRequest request) {
@@ -68,6 +71,26 @@ public class BranchService {
         return gymBranchRepository.findAllByOrderByNameAsc().stream()
                 .map(branchMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BranchOperationSettingsResponse operationSettings(
+            UUID actorId,
+            UUID branchId
+    ) {
+        accessControlService.requireAdminBranchAccess(actorId, branchId);
+        GymBranch branch = gymBranchRepository.findById(branchId)
+                .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        return new BranchOperationSettingsResponse(
+                branch.getId(),
+                branch.getName(),
+                branch.getPhone(),
+                branch.getAddress(),
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd(),
+                bookingProperties.lockMinutes(),
+                false
+        );
     }
 
     private String normalizeOptional(String value) {

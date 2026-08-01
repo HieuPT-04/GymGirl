@@ -44,6 +44,8 @@ public enum ErrorCode {
     CUSTOMER_PACKAGE_ALREADY_ACTIVE("Khách hàng đã có gói hiện hành", HttpStatus.CONFLICT),
     CUSTOMER_PACKAGE_SESSIONS_EXHAUSTED("Gói đã hết buổi tập", HttpStatus.CONFLICT),
     CUSTOMER_PACKAGE_INACTIVE("Gói của booking không còn hoạt động", HttpStatus.CONFLICT),
+    CUSTOMER_PACKAGE_STATUS_CHANGE_NOT_ALLOWED("Không thể đổi trạng thái gói ở bước hiện tại", HttpStatus.CONFLICT),
+    CUSTOMER_PACKAGE_HAS_ACTIVE_BOOKINGS("Cần xử lý các booking còn mở trước khi bảo lưu gói", HttpStatus.CONFLICT),
     PACKAGE_PAYMENT_AMOUNT_MISMATCH("Số tiền thanh toán phải bằng giá gói", HttpStatus.BAD_REQUEST),
     PACKAGE_PURCHASE_IDEMPOTENCY_CONFLICT("Idempotency-Key đã được dùng cho yêu cầu mua gói khác", HttpStatus.CONFLICT),
     PACKAGE_GOAL_REQUIRED("Cần nhập ít nhất một mục tiêu", HttpStatus.BAD_REQUEST),
@@ -59,6 +61,12 @@ public enum ErrorCode {
     INVALID_TIME_RANGE("Thời gian bắt đầu phải trước thời gian kết thúc", HttpStatus.BAD_REQUEST),
     COACH_AVAILABILITY_WINDOW_CLOSED("Đã hết thời gian PT đăng ký lịch rảnh", HttpStatus.CONFLICT),
     COACH_AVAILABILITY_OVERRIDE_REASON_REQUIRED("Admin phải nhập lý do khi chỉnh lịch ngoài thời hạn", HttpStatus.BAD_REQUEST),
+    COACH_AVAILABILITY_HAS_ASSIGNED_CLASSES("Ca đã được dùng để phân lớp; Admin cần đổi PT trước khi hủy", HttpStatus.CONFLICT),
+    COACH_CHANGE_REQUEST_ALREADY_PENDING("PT đã có yêu cầu cùng loại đang chờ xử lý", HttpStatus.CONFLICT),
+    COACH_CHANGE_REQUEST_NOT_FOUND("Không tìm thấy yêu cầu thay đổi của PT", HttpStatus.NOT_FOUND),
+    COACH_CHANGE_REQUEST_INVALID("Nội dung yêu cầu thay đổi của PT không hợp lệ", HttpStatus.BAD_REQUEST),
+    COACH_CHANGE_REQUEST_INVALID_STATE("Yêu cầu thay đổi của PT đã được xử lý", HttpStatus.CONFLICT),
+    COACH_LEAVE_HAS_ASSIGNED_CLASSES("PT đang có lớp trong thời gian xin nghỉ; cần phân PT thay thế trước", HttpStatus.CONFLICT),
 
     // Booking and attendance errors
     BOOKING_NOT_FOUND("Không tìm thấy booking", HttpStatus.NOT_FOUND),
@@ -122,6 +130,7 @@ public enum ErrorCode {
     SESSION_REVOKED("Phiên đăng nhập đã hết hiệu lực", HttpStatus.UNAUTHORIZED),
 
     // Resource and system errors
+    NOTIFICATION_NOT_FOUND("Không tìm thấy thông báo", HttpStatus.NOT_FOUND),
     RESOURCE_NOT_FOUND("Không tìm thấy dữ liệu", HttpStatus.NOT_FOUND),
     INTERNAL_SERVER_ERROR("Hệ thống đang gặp sự cố", HttpStatus.INTERNAL_SERVER_ERROR);
 
