@@ -9,7 +9,6 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.experimental.FieldDefaults;
-import org.springframework.http.HttpStatus;
 
 @Getter
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -34,8 +33,8 @@ public class ApiResponse<T> {
     public static <T> ApiResponse<T> success(String message, T data) {
         return new ApiResponse<>(
                 true,
-                HttpStatus.OK.value(),
-                "SUCCESS",
+                null,
+                null,
                 message,
                 data,
                 null,
@@ -48,8 +47,8 @@ public class ApiResponse<T> {
     public static <T> ApiResponse<T> created(String message, T data) {
         return new ApiResponse<>(
                 true,
-                HttpStatus.CREATED.value(),
-                "CREATED",
+                null,
+                null,
                 message,
                 data,
                 null,

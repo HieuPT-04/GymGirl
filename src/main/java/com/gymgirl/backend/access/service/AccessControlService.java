@@ -55,7 +55,7 @@ public class AccessControlService {
     public void requireAdminBranchAccess(UUID actorId, UUID branchId) {
         requireRole(actorId, RoleCode.ADMIN);
         if (!adminBranchAccessRepository.isActiveBranch(branchId)) {
-            throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
 
         boolean canViewAll = adminPermissionRepository.hasPermission(

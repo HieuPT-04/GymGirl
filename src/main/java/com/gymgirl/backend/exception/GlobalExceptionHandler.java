@@ -3,6 +3,7 @@ package com.gymgirl.backend.exception;
 import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.common.api.FieldErrorDetail;
 import com.gymgirl.backend.common.api.RequestIdSupport;
+import com.gymgirl.backend.observability.RequestLogContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -12,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -22,6 +24,7 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = exception.getErrorCode();
+        RequestLogContext.setErrorCode(request, errorCode);
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 exception.getMessage(),
@@ -37,6 +40,7 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException exception,
             HttpServletRequest request
     ) {
+        RequestLogContext.setErrorCode(request, ErrorCode.VALIDATION_ERROR);
         List<FieldErrorDetail> errors = exception.getBindingResult()
                 .getFieldErrors()
                 .stream()
@@ -58,6 +62,7 @@ public class GlobalExceptionHandler {
             ConstraintViolationException exception,
             HttpServletRequest request
     ) {
+        RequestLogContext.setErrorCode(request, ErrorCode.VALIDATION_ERROR);
         List<FieldErrorDetail> errors = exception.getConstraintViolations()
                 .stream()
                 .map(violation -> new FieldErrorDetail(
@@ -81,6 +86,7 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException exception,
             HttpServletRequest request
     ) {
+        RequestLogContext.setErrorCode(request, ErrorCode.INVALID_REQUEST);
         ApiResponse<Void> response = ApiResponse.error(
                 ErrorCode.INVALID_REQUEST,
                 ErrorCode.INVALID_REQUEST.getMessage(),
@@ -97,6 +103,24 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.ACCESS_DENIED;
+        RequestLogContext.setErrorCode(request, errorCode);
+        ApiResponse<Void> response = ApiResponse.error(
+                errorCode,
+                errorCode.getMessage(),
+                request.getRequestURI(),
+                null,
+                RequestIdSupport.resolve(request)
+        );
+        return ResponseEntity.status(errorCode.getStatus()).body(response);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    ResponseEntity<ApiResponse<Void>> handleNoResourceFound(
+            NoResourceFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorCode errorCode = ErrorCode.RESOURCE_NOT_FOUND;
+        RequestLogContext.setErrorCode(request, errorCode);
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 errorCode.getMessage(),
@@ -113,6 +137,7 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
+        RequestLogContext.setErrorCode(request, errorCode);
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 errorCode.getMessage(),

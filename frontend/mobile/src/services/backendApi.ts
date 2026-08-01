@@ -1,0 +1,356 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import type {
+  BodyMeasurement,
+  BookingStatus,
+  ApiClassSessionStatus,
+  ApiCoachStatus,
+  CoachChangeRequestStatus,
+  CoachChangeRequestType,
+  CoachEmploymentType,
+  CustomerPackageStatus,
+  CustomerSlotState,
+  FinalAssessmentStatus,
+  PackagePlanCode,
+  ScheduleWeekStatus,
+} from '@women-gym/contracts';
+
+type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+  code?: string;
+  requestId?: string;
+  fieldErrors?: Array<{ field: string; message: string }>;
+};
+
+export type AuthSession = {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: string;
+  refreshExpiresAt: string;
+};
+export type BackendMe = { id: string; phone: string; roles: string[] };
+export type BackendMeasurement = BodyMeasurement;
+export type BackendCustomerPackage = {
+  id: string;
+  planCode: PackagePlanCode;
+  planName: string;
+  capacity: number;
+  totalSessions: number;
+  completedSessions: number;
+  remainingSessions: number;
+  status: CustomerPackageStatus;
+  activatedAt?: string | null;
+  createdAt?: string | null;
+  initialMeasurement?: BackendMeasurement | null;
+  goal?: { note?: string | null } | null;
+};
+export type BackendCustomerProfile = {
+  customer: {
+    id: string;
+    fullName: string;
+    phone: string;
+    dateOfBirth?: string | null;
+    status: string;
+    healthProfile?: { medicalConditions?: string | null; injuryHistory?: string | null; healthNote?: string | null } | null;
+  };
+  currentPackage?: BackendCustomerPackage | null;
+  packageHistory: BackendCustomerPackage[];
+  finalAssessments?: BackendFinalAssessment[];
+};
+
+export type OtpChallenge = {
+  challengeId: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+};
+export type BackendBooking = {
+  id: string;
+  scheduleWeekId: string;
+  customerPackageId: string;
+  classSessionId?: string | null;
+  coachId?: string | null;
+  coachName?: string | null;
+  planCode: PackagePlanCode;
+  startsAt: string;
+  endsAt: string;
+  status: BookingStatus;
+};
+export type BackendScheduleSlot = {
+  startsAt: string;
+  endsAt: string;
+  bookingId?: string;
+  bookingStatus?: BackendBooking['status'];
+  state: CustomerSlotState;
+  message: string;
+  remainingCapacity?: number;
+  registrationLocked: boolean;
+};
+export type BackendSchedule = {
+  scheduleWeekId: string;
+  week: 'CURRENT' | 'NEXT';
+  weekStart: string;
+  status: ScheduleWeekStatus;
+  planCode: PackagePlanCode;
+  slots: BackendScheduleSlot[];
+};
+export type BackendScheduleWeek = {
+  id: string;
+  branchId: string;
+  weekStart: string;
+  weekEnd: string;
+  status: ScheduleWeekStatus;
+  publishedAt?: string | null;
+};
+export type BackendCurrentScheduleWeeks = {
+  current?: BackendScheduleWeek | null;
+  next?: BackendScheduleWeek | null;
+};
+export type BackendCoachClassBooking = {
+  id: string;
+  customerId: string;
+  customerPackageId: string;
+  customerName: string;
+  status: BackendBooking['status'];
+};
+export type BackendCoachClass = {
+  id: string;
+  scheduleWeekId: string;
+  planCode: PackagePlanCode;
+  capacity: number;
+  startsAt: string;
+  endsAt: string;
+  status: ApiClassSessionStatus;
+  bookings: BackendCoachClassBooking[];
+};
+export type BackendFinalAssessment = {
+  id: string;
+  customerPackageId: string;
+  status: FinalAssessmentStatus;
+  comment?: string | null;
+  initialMeasurement: BackendMeasurement;
+  finalMeasurement?: BackendMeasurement | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+};
+export type BackendCoachAssessmentQueueItem = {
+  customerId: string;
+  customerName: string;
+  customerPackage: BackendCustomerPackage;
+  assessment?: BackendFinalAssessment | null;
+};
+export type BackendCoach = {
+  id: string;
+  userAccountId: string;
+  branchId: string;
+  phone: string;
+  fullName: string;
+  employmentType: CoachEmploymentType;
+  status: ApiCoachStatus;
+  createdAt: string;
+};
+export type BackendCoachTimeRange = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  type: 'AVAILABLE' | 'LEAVE' | string;
+  reason?: string | null;
+};
+export type BackendCoachChangeRequest = {
+  id: string;
+  coachId: string;
+  coachName: string;
+  branchId: string;
+  type: CoachChangeRequestType;
+  targetEmploymentType?: CoachEmploymentType | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  reason: string;
+  status: CoachChangeRequestStatus;
+  reviewReason?: string | null;
+  createdAt: string;
+};
+export type BackendNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+};
+
+const SESSION_KEY = 'women-gym-api-session-v1';
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
+export const mobileDeviceId = `women-gym-${Platform.OS}`;
+let refreshPromise: Promise<AuthSession> | null = null;
+
+export const backendApiUrl = API_URL;
+
+export async function readSession(): Promise<AuthSession | null> {
+  const raw = await AsyncStorage.getItem(SESSION_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AuthSession;
+  } catch {
+    await AsyncStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+export async function saveSession(session: AuthSession | null) {
+  if (!session) return AsyncStorage.removeItem(SESSION_KEY);
+  return AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+async function refreshSession(session: AuthSession): Promise<AuthSession> {
+  refreshPromise ??= fetch(`${API_URL}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken: session.refreshToken, deviceId: mobileDeviceId }),
+  }).then(async (response) => {
+    const body = await response.json() as ApiEnvelope<AuthSession>;
+    if (!response.ok || !body.success) throw new Error(body.message || 'Phiên đăng nhập đã hết hạn');
+    await saveSession(body.data);
+    return body.data;
+  }).finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, session?: AuthSession | null, retried = false): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('Content-Type', 'application/json');
+  const storedSession = session ? await readSession() : null;
+  const activeSession = storedSession ?? session;
+  if (activeSession?.accessToken) headers.set('Authorization', `Bearer ${activeSession.accessToken}`);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  } catch {
+    throw new Error(`Không thể kết nối Backend tại ${API_URL}`);
+  }
+  const body = await response.json() as ApiEnvelope<T>;
+  if (
+    response.status === 401
+    && activeSession?.refreshToken
+    && !retried
+    && path !== '/auth/refresh'
+    && !path.startsWith('/auth/otp/')
+  ) {
+    try {
+      const refreshed = await refreshSession(activeSession);
+      return request<T>(path, init, refreshed, true);
+    } catch (error) {
+      await saveSession(null);
+      throw error;
+    }
+  }
+  if (!response.ok || !body.success) throw new Error(body.message || 'Yêu cầu không thành công');
+  return body.data;
+}
+
+export const backend = {
+  requestOtp: (phone: string, deviceId: string) =>
+    request<OtpChallenge>('/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone, deviceId }) }),
+  verifyOtp: (challengeId: string, code: string, deviceId: string) =>
+    request<AuthSession>('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ challengeId, code, deviceId }) }),
+  refresh: (refreshToken: string, deviceId = mobileDeviceId) =>
+    request<AuthSession>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken, deviceId }) }),
+  logout: async (refreshToken: string, session: AuthSession) => {
+    const activeSession = await readSession() ?? session;
+    return request<void>(
+      '/auth/logout',
+      { method: 'POST', body: JSON.stringify({ refreshToken: activeSession.refreshToken ?? refreshToken }) },
+      activeSession,
+    );
+  },
+  logoutAll: (session: AuthSession) =>
+    request<void>('/auth/logout-all', { method: 'POST' }, session),
+  me: (session: AuthSession) => request<BackendMe>('/me', {}, session),
+  notifications: (session: AuthSession) =>
+    request<BackendNotification[]>('/me/notifications', {}, session),
+  markNotificationRead: (notificationId: string, session: AuthSession) =>
+    request<BackendNotification>(
+      `/me/notifications/${notificationId}/read`,
+      { method: 'PATCH' },
+      session,
+    ),
+  markAllNotificationsRead: (session: AuthSession) =>
+    request<void>('/me/notifications/read-all', { method: 'PATCH' }, session),
+  customerProfile: (session: AuthSession) => request<BackendCustomerProfile>('/me/customer-profile', {}, session),
+  schedule: (week: 'current' | 'next', session: AuthSession) =>
+    request<BackendSchedule>(`/me/schedule?week=${week}`, {}, session),
+  bookings: (session: AuthSession) => request<BackendBooking[]>('/me/bookings', {}, session),
+  createBooking: (startsAt: string, session: AuthSession) =>
+    request<BackendBooking>('/me/bookings', { method: 'POST', body: JSON.stringify({ startsAt }) }, session),
+  cancelBooking: (bookingId: string, session: AuthSession) =>
+    request<BackendBooking>(`/me/bookings/${bookingId}`, { method: 'DELETE' }, session),
+  rescheduleBooking: (bookingId: string, startsAt: string, session: AuthSession) =>
+    request<BackendBooking>(
+      `/me/bookings/${bookingId}/reschedule`,
+      {
+        method: 'PATCH',
+        headers: { 'Idempotency-Key': `mobile-reschedule-${bookingId}-${Date.now()}` },
+        body: JSON.stringify({ startsAt }),
+      },
+      session,
+    ),
+  coachClasses: (from: string, to: string, session: AuthSession) =>
+    request<BackendCoachClass[]>(`/me/coach/classes?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, session),
+  coachProfile: (session: AuthSession) =>
+    request<BackendCoach>('/me/coach', {}, session),
+  currentScheduleWeeks: (branchId: string, session: AuthSession) =>
+    request<BackendCurrentScheduleWeeks>(`/schedule-weeks/current?branchId=${encodeURIComponent(branchId)}`, {}, session),
+  coachSchedule: (coachId: string, from: string, to: string, session: AuthSession) =>
+    request<BackendCoachTimeRange[]>(`/coaches/${coachId}/schedule?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, session),
+  createCoachAvailability: (startsAt: string, endsAt: string, session: AuthSession) =>
+    request<BackendCoachTimeRange>('/coach-availabilities', {
+      method: 'POST',
+      body: JSON.stringify({ startsAt, endsAt }),
+    }, session),
+  deleteCoachAvailability: (availabilityId: string, session: AuthSession) =>
+    request<void>(
+      `/coach-availabilities/${encodeURIComponent(availabilityId)}`,
+      { method: 'DELETE' },
+      session,
+    ),
+  coachChangeRequests: (session: AuthSession) =>
+    request<BackendCoachChangeRequest[]>(
+      '/me/coach/change-requests',
+      {},
+      session,
+    ),
+  createCoachChangeRequest: (payload: {
+    type: 'EMPLOYMENT_TYPE' | 'LEAVE';
+    targetEmploymentType?: 'FULL_TIME' | 'PART_TIME';
+    startsAt?: string;
+    endsAt?: string;
+    reason: string;
+  }, session: AuthSession) =>
+    request<BackendCoachChangeRequest>(
+      '/me/coach/change-requests',
+      { method: 'POST', body: JSON.stringify(payload) },
+      session,
+    ),
+  recordAttendance: (classSessionId: string, bookingId: string, status: 'CHECKED_IN' | 'NO_SHOW', session: AuthSession) =>
+    request<BackendBooking>(`/class-sessions/${classSessionId}/attendance/${bookingId}`, { method: 'PUT', body: JSON.stringify({ status }) }, session),
+  closeClass: (classSessionId: string, session: AuthSession) =>
+    request(`/class-sessions/${classSessionId}/close`, { method: 'POST', headers: { 'Idempotency-Key': `mobile-close-${classSessionId}-${Date.now()}` } }, session),
+  coachFinalAssessments: (session: AuthSession) =>
+    request<BackendCoachAssessmentQueueItem[]>('/me/coach/final-assessments', {}, session),
+  submitFinalAssessment: (customerPackageId: string, values: {
+    heightCm: number;
+    weightKg: number;
+    bodyFatPercentage?: number;
+    muscleMassKg?: number;
+    bustCm: number;
+    waistCm: number;
+    hipCm: number;
+    comment: string;
+  }, session: AuthSession) =>
+    request<BackendFinalAssessment>(`/customer-packages/${customerPackageId}/final-assessment/submit`, { method: 'POST', body: JSON.stringify(values) }, session),
+};

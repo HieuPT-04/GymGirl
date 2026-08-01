@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #fff5f8;
+  --color-brand-100: #fde7ee;
+  --color-brand-500: #b91f55;
+  --color-brand-600: #9f1948;
+  --color-ink: #241a20;
+  --color-canvas: #f7f3f0;
+}
+
+@layer base {
+  * { box-sizing: border-box; border-color: #e9dfda; }
+  html { background: #f7f3f0; }
+  body { margin: 0; min-width: 320px; min-height: 100vh; background: #f7f3f0; color: #241a20; font-family: var(--font-sans); font-size: 14px; line-height: 1.5; letter-spacing: -.01em; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+  button, a, input, select, textarea { font: inherit; outline-color: #bd2458; }
+  h1, h2, h3, h4, p { margin-block-start: 0; }
+  h1, h2, h3, h4, strong { text-wrap: pretty; }
+  input::placeholder, textarea::placeholder { color: #a99da1; }
+  select { color: #35292e; }
+  button { cursor: pointer; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #bd2458; outline-offset: 2px; }
+  ::selection { background: #f6c9d8; color: #7d1239; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: #d7c9c4; background-clip: padding-box; }
+}
+
+@layer components {
+  .ui-table { font-size: 13px; }
+  .ui-table thead { background: #faf7f5; color: #897c81; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+  .ui-table th { padding: 11px 18px; white-space: nowrap; }
+  .ui-table td { padding: 13px 18px; vertical-align: middle; }
+  .ui-table tbody tr { border-top: 1px solid #eee4df; transition: background-color .18s ease; }
+  .ui-table tbody tr:hover { background: rgba(255, 245, 248, .55); }
+}

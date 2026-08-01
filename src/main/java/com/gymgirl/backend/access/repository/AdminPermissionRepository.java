@@ -1,12 +1,15 @@
 package com.gymgirl.backend.access.repository;
 
-import com.gymgirl.backend.auth.entity.UserAccount;
+import com.gymgirl.backend.access.entity.AdminPermission;
+import com.gymgirl.backend.access.entity.AdminPermissionId;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.query.Param;
 
-public interface AdminPermissionRepository extends Repository<UserAccount, UUID> {
+public interface AdminPermissionRepository
+        extends JpaRepository<AdminPermission, AdminPermissionId> {
 
     @Query(
             value = """
@@ -24,4 +27,12 @@ public interface AdminPermissionRepository extends Repository<UserAccount, UUID>
             @Param("adminId") UUID adminId,
             @Param("permissionCode") String permissionCode
     );
+
+    @Query(value = """
+            SELECT permission.code
+            FROM admin_permissions access
+            JOIN permissions permission ON permission.id = access.permission_id
+            WHERE access.admin_id = :adminId
+            """, nativeQuery = true)
+    Set<String> findPermissionCodesByAdminId(@Param("adminId") UUID adminId);
 }
