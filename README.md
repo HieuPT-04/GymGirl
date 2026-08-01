@@ -1,6 +1,45 @@
 # Gym Girl Be
 
-Backend Spring Boot cho hệ thống quản lý phòng gym nữ.
+Monorepo cho hệ thống quản lý phòng gym nữ, gồm Backend Spring Boot, Admin Web
+React và ứng dụng Mobile React Native/Expo.
+
+## Cấu trúc monorepo
+
+```text
+.
+├── src/                    # Backend Spring Boot
+├── frontend/
+│   ├── admin-web/          # React + TypeScript + Vite
+│   └── mobile/             # React Native + Expo
+├── contracts/              # TypeScript contracts và smoke-test tích hợp
+├── pom.xml
+└── docker-compose.yml
+```
+
+Dependencies, file build và cấu hình `.env` không được commit. Hai frontend
+dùng chung package local `@women-gym/contracts` từ thư mục `contracts/`.
+
+## Chạy frontend
+
+```bash
+# Admin Web
+cd frontend/admin-web
+npm install
+npm run dev
+
+# Mobile / Expo
+cd frontend/mobile
+npm install
+npm run dev
+```
+
+Kiểm tra toàn bộ monorepo sau khi Backend đang chạy ở cổng `8080`:
+
+```bash
+cd contracts
+npm install
+npm run verify:workspace
+```
 
 ## Stack ban đầu
 
@@ -272,6 +311,7 @@ nghỉ trùng nhau bị từ chối.
 | `GET` | `/me/coach` | PT xem hồ sơ của mình |
 | `POST` | `/coach-availabilities` | PT thêm lịch rảnh của mình |
 | `PATCH` | `/coach-availabilities/{id}` | PT/Admin cập nhật lịch rảnh |
+| `DELETE` | `/coach-availabilities/{id}` | PT hủy lịch rảnh chưa được dùng để phân lớp |
 | `POST` | `/coaches/{id}/availabilities` | Admin thêm lịch rảnh cho PT |
 | `POST` | `/coaches/{id}/leaves` | Admin ghi nhận lịch nghỉ |
 | `GET` | `/coaches/{id}/schedule` | Xem lịch rảnh và nghỉ theo khoảng |
@@ -280,6 +320,8 @@ Lịch nghỉ được phép giao với lịch rảnh và có ý nghĩa PT khôn
 phần giao nhau. PT chỉ gửi/sửa lịch tuần sau khi trạng thái tuần là
 `PT_AVAILABILITY_OPEN`; ngoài thời hạn chỉ Admin được override và bắt buộc
 nhập `overrideReason`.
+Khi một khoảng rảnh đã được dùng cho lớp `DRAFT`, `PUBLISHED` hoặc
+`IN_PROGRESS`, PT không thể tự hủy; Admin phải đổi PT phụ trách lớp trước.
 
 ## Chu kỳ lịch tuần
 

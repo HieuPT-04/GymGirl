@@ -1,0 +1,97 @@
+import * as Dialog from '@radix-ui/react-dialog';
+import { Building2, Clock3, LogOut, ServerCog, ShieldCheck, UserCog, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '../components/ui/Button';
+import { Field, Input } from '../components/ui/FormField';
+import { PageHeader, Surface } from '../components/ui/PageHeader';
+import { apiErrorMessage, backend, saveSession } from '../services/api';
+import { useAdminStore } from '../store/AdminStore';
+
+export function SettingsPage() {
+  const { settings } = useAdminStore();
+  const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string; status: string }>>([]);
+  const [branchOpen, setBranchOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [branchForm, setBranchForm] = useState({ code: '', name: '', address: '', phone: '' });
+  const [adminPhone, setAdminPhone] = useState('');
+  const [adminBranchIds, setAdminBranchIds] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'>>(['VIEW_ALL_BRANCHES']);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+  useEffect(() => {
+    void backend.branches().then(setBranches).catch(() => setBranches([]));
+  }, []);
+  const createBranch = async () => {
+    if (!branchForm.code.trim() || !branchForm.name.trim()) return;
+    setBusy(true);
+    try {
+      const branch = await backend.createBranch({
+        code: branchForm.code.trim().toUpperCase(),
+        name: branchForm.name.trim(),
+        address: branchForm.address.trim() || undefined,
+        phone: branchForm.phone.trim() || undefined,
+      });
+      setBranches((items) => [...items, branch].sort((left, right) => left.name.localeCompare(right.name, 'vi')));
+      setBranchForm({ code: '', name: '', address: '', phone: '' });
+      setBranchOpen(false);
+      toast.success('Đã tạo chi nhánh trên Backend');
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const createAdmin = async () => {
+    if (adminPhone.replace(/\D/g, '').length < 9 || !adminBranchIds.length || !permissions.length) return;
+    setBusy(true);
+    try {
+      await backend.createAdmin({ phone: adminPhone.trim(), branchIds: adminBranchIds, permissions });
+      setAdminPhone('');
+      setAdminBranchIds([]);
+      setPermissions(['VIEW_ALL_BRANCHES']);
+      setAdminOpen(false);
+      toast.success('Đã cấp tài khoản Admin trên Backend');
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const logoutAllDevices = async () => {
+    if (!window.confirm('Đăng xuất tài khoản Admin khỏi tất cả thiết bị? Bạn sẽ phải xác thực OTP lại.')) return;
+    setLoggingOutAll(true);
+    try {
+      await backend.logoutAll();
+      saveSession(null);
+      window.location.assign('/');
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+      setLoggingOutAll(false);
+    }
+  };
+  const items = [
+    { label: 'Giờ hoạt động', value: `${String(settings.openHour).padStart(2, '0')}:00–${String(settings.closeHour).padStart(2, '0')}:00`, icon: Clock3 },
+    { label: 'Khóa đặt / hủy trước ca', value: `${settings.lateBookingMinutes} phút`, icon: ShieldCheck },
+    { label: 'Khách không đến', value: settings.noShowDeductsSession ? 'Trừ một buổi' : 'Không tự trừ buổi', icon: ServerCog },
+  ];
+  return <div className="space-y-6"><PageHeader eyebrow="CẤU HÌNH HỆ THỐNG" title="Cấu hình đang áp dụng" description="Dữ liệu được đọc trực tiếp từ Backend; không còn lưu cấu hình giả trong trình duyệt." />
+    <div className="grid gap-4 xl:grid-cols-[1.1fr_1.9fr]">
+      <Surface className="p-6"><p className="text-[10px] font-extrabold tracking-[.15em] text-brand-500">CHI NHÁNH</p><h3 className="mt-2 text-xl font-extrabold">{settings.gymName}</h3><p className="mt-3 text-sm text-[#75696e]">{settings.address || 'Chưa cập nhật địa chỉ'}</p><p className="mt-1 text-sm font-semibold">{settings.phone || 'Chưa cập nhật số điện thoại'}</p></Surface>
+      <Surface className="grid gap-3 p-4 sm:grid-cols-3">{items.map(({ label, value, icon: Icon }) => <article className="rounded-2xl bg-[#faf7f5] p-5" key={label}><span className="grid size-10 place-items-center rounded-xl bg-white text-brand-500 shadow-sm"><Icon size={18} /></span><p className="mt-5 text-[11px] font-bold text-[#8a7d82]">{label}</p><strong className="mt-1 block text-lg">{value}</strong></article>)}</Surface>
+    </div>
+    <Surface className="overflow-hidden">
+      <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">QUẢN TRỊ HỆ THỐNG</p><h3 className="mt-1 font-extrabold">Chi nhánh và quyền truy cập</h3><p className="mt-1 text-xs text-[#897c81]">Backend kiểm tra quyền trước khi tạo; Admin vận hành thông thường không thể tự nâng quyền.</p></div>
+      <div className="grid gap-px bg-[#eadfda] md:grid-cols-2">
+        <div className="bg-white p-5"><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-500"><Building2 size={18} /></span><strong className="mt-4 block">Chi nhánh phòng gym</strong><p className="mt-1 text-xs leading-5 text-[#887b80]">{branches.length} chi nhánh Admin hiện được phép xem.</p><Button variant="secondary" className="mt-4" onClick={() => setBranchOpen(true)}>Tạo chi nhánh</Button></div>
+        <div className="bg-white p-5"><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-500"><UserCog size={18} /></span><strong className="mt-4 block">Tài khoản quản trị</strong><p className="mt-1 text-xs leading-5 text-[#887b80]">Gán phạm vi chi nhánh và đúng ba quyền quản trị hệ thống.</p><Button variant="secondary" className="mt-4" onClick={() => setAdminOpen(true)}>Cấp tài khoản Admin</Button></div>
+      </div>
+    </Surface>
+    <Surface className="flex flex-col gap-4 border border-[#efd8e1] p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">BẢO MẬT PHIÊN</p><strong className="mt-1 block">Đăng xuất khỏi tất cả thiết bị</strong><p className="mt-1 text-xs text-[#897c81]">Thu hồi mọi refresh token của tài khoản khi nghi ngờ lộ phiên đăng nhập.</p></div><Button variant="secondary" disabled={loggingOutAll} onClick={() => void logoutAllDevices()}><LogOut size={16} /> {loggingOutAll ? 'Đang thu hồi…' : 'Đăng xuất mọi thiết bị'}</Button></Surface>
+    <Surface className="border border-[#efd8e1] bg-brand-50/50 p-5 text-sm text-[#6f5e65]"><strong className="text-brand-600">Nguồn cấu hình: Spring Boot</strong><p className="mt-1">Muốn thay đổi chính sách vận hành, cập nhật biến môi trường Backend rồi khởi động lại server. Cách này tránh Admin hiển thị một giá trị nhưng nghiệp vụ Backend chạy giá trị khác.</p></Surface>
+
+    <Dialog.Root open={branchOpen} onOpenChange={setBranchOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Tạo chi nhánh</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Mã chi nhánh chỉ gồm chữ, số, gạch ngang hoặc gạch dưới.</Dialog.Description><div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label="Mã chi nhánh"><Input value={branchForm.code} onChange={(event) => setBranchForm((form) => ({ ...form, code: event.target.value }))} placeholder="Q1" /></Field><Field label="Tên chi nhánh"><Input value={branchForm.name} onChange={(event) => setBranchForm((form) => ({ ...form, name: event.target.value }))} placeholder="Women Gym Quận 1" /></Field><div className="sm:col-span-2"><Field label="Địa chỉ"><Input value={branchForm.address} onChange={(event) => setBranchForm((form) => ({ ...form, address: event.target.value }))} /></Field></div><div className="sm:col-span-2"><Field label="Số điện thoại"><Input inputMode="tel" value={branchForm.phone} onChange={(event) => setBranchForm((form) => ({ ...form, phone: event.target.value }))} /></Field></div></div><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || !branchForm.code.trim() || !branchForm.name.trim()} onClick={() => void createBranch()}>{busy ? 'Đang tạo…' : 'Tạo chi nhánh'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
+
+    <Dialog.Root open={adminOpen} onOpenChange={setAdminOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Cấp tài khoản Admin</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Số điện thoại sẽ đăng nhập bằng OTP. Chỉ cấp đúng chi nhánh và quyền cần thiết.</Dialog.Description><div className="mt-5"><Field label="Số điện thoại"><Input inputMode="tel" value={adminPhone} onChange={(event) => setAdminPhone(event.target.value)} placeholder="090 123 4567" /></Field></div><fieldset className="mt-5"><legend className="text-xs font-bold">Chi nhánh được quản lý</legend><div className="mt-2 grid gap-2">{branches.map((branch) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={branch.id}><input type="checkbox" checked={adminBranchIds.includes(branch.id)} onChange={() => setAdminBranchIds((items) => items.includes(branch.id) ? items.filter((id) => id !== branch.id) : [...items, branch.id])} /><span><strong>{branch.name}</strong><small className="ml-2 text-[#92858a]">{branch.code}</small></span></label>)}</div></fieldset><fieldset className="mt-5"><legend className="text-xs font-bold">Quyền hệ thống</legend><div className="mt-2 grid gap-2">{([['VIEW_ALL_BRANCHES', 'Xem tất cả chi nhánh'], ['MANAGE_BRANCHES', 'Tạo và quản lý chi nhánh'], ['MANAGE_ADMINS', 'Cấp tài khoản Admin']] as const).map(([permission, label]) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={() => setPermissions((items) => items.includes(permission) ? items.filter((item) => item !== permission) : [...items, permission])} />{label}</label>)}</div></fieldset><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || adminPhone.replace(/\D/g, '').length < 9 || !adminBranchIds.length || !permissions.length} onClick={() => void createAdmin()}>{busy ? 'Đang cấp…' : 'Cấp tài khoản'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
+  </div>;
+}

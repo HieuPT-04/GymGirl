@@ -1,0 +1,425 @@
+import axios from 'axios';
+import type {
+  BodyMeasurement,
+  BookingStatus,
+  ApiClassSessionStatus,
+  ApiCoachStatus,
+  CoachChangeRequestStatus,
+  CoachChangeRequestType,
+  CoachEmploymentType,
+  CustomerPackageStatus,
+  FinalAssessmentStatus,
+  ScheduleWeekStatus,
+} from '@women-gym/contracts';
+
+/**
+ * Spring Boot returns every successful and failed response in this envelope.
+ * Keep the transport contract here so pages never need to know API internals.
+ */
+export type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+  code?: string;
+  requestId?: string;
+  fieldErrors?: Array<{ field: string; message: string }>;
+};
+
+export type AuthSession = {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: string;
+  refreshExpiresAt: string;
+};
+
+export type BackendScheduleWeek = {
+  id: string;
+  branchId: string;
+  weekStart: string;
+  weekEnd: string;
+  status: ScheduleWeekStatus;
+  publishedAt?: string | null;
+};
+
+export type BackendCoach = {
+  id: string;
+  userAccountId: string;
+  branchId: string;
+  phone: string;
+  fullName: string;
+  employmentType: CoachEmploymentType;
+  status: ApiCoachStatus;
+  createdAt: string;
+};
+
+export type BackendClassSession = {
+  id: string;
+  scheduleWeekId: string;
+  branchId: string;
+  coachId?: string | null;
+  planCode: string;
+  capacity: number;
+  startsAt: string;
+  endsAt: string;
+  status: ApiClassSessionStatus;
+  assignedBookingCount: number;
+};
+
+export type BackendAdminBooking = {
+  id: string;
+  scheduleWeekId: string;
+  customerId: string;
+  customerPackageId: string;
+  branchId: string;
+  classSessionId?: string | null;
+  planCode: string;
+  planCapacity: number;
+  startsAt: string;
+  endsAt: string;
+  status: BookingStatus;
+};
+
+export type BackendScheduleOperations = {
+  week: BackendScheduleWeek;
+  sessions: BackendClassSession[];
+  bookings: BackendAdminBooking[];
+};
+export type BackendBookingDemand = {
+  scheduleWeekId: string;
+  branchId: string;
+  startsAt: string;
+  endsAt: string;
+  planCode: string;
+  planCapacity: number;
+  bookingCount: number;
+  classCount: number;
+  projectedSlots: number;
+  requiredCoachCount: number;
+  availableCoachCountAtSlot: number;
+  totalRequiredCoachCountAtSlot: number;
+  missingCoachCountAtSlot: number;
+};
+export type BackendMeasurement = BodyMeasurement;
+export type BackendPayment = {
+  id: string;
+  amountVnd: number;
+  paymentMethod: 'CASH' | 'BANK_TRANSFER';
+  status: 'PAID' | 'VOIDED';
+  paymentReference?: string | null;
+  paidAt: string;
+};
+export type BackendCustomerPackage = {
+  id: string;
+  customerId: string;
+  planCode: string;
+  planName: string;
+  priceVnd: number;
+  totalSessions: number;
+  completedSessions: number;
+  status: CustomerPackageStatus;
+  activatedAt: string;
+  initialMeasurement?: BackendMeasurement | null;
+  goal?: { note?: string | null } | null;
+  payment?: BackendPayment | null;
+};
+export type BackendFinalAssessment = {
+  id: string;
+  customerPackageId: string;
+  status: FinalAssessmentStatus;
+  assignedCoachId?: string | null;
+  comment?: string | null;
+  initialMeasurement: BackendMeasurement;
+  finalMeasurement?: BackendMeasurement | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewReason?: string | null;
+};
+export type BackendFinalAssessmentQueueItem = {
+  customerId: string;
+  customerName: string;
+  customerPackage: {
+    id: string;
+    planCode: string;
+    planName: string;
+    status: string;
+    initialMeasurement: BackendMeasurement;
+  };
+  assessment?: BackendFinalAssessment | null;
+};
+export type BackendAdminReport = {
+  branchId: string;
+  from: string;
+  to: string;
+  revenue: { totalRevenueVnd: number; cashRevenueVnd: number; bankTransferRevenueVnd: number; paymentCount: number; newPackageCount: number };
+  operations: { openedClasses: number; closedClasses: number; totalCapacity: number; occupiedSlots: number; checkedIn: number; completed: number; noShow: number; cancelled: number; occupancyRate: number };
+  packages: { active: number; paused: number; awaitingAssessment: number; completed: number; cancelled: number };
+  customers: { newCustomers: number; repurchasedCustomers: number; completedCustomers: number; noShowCustomers: number };
+  coachDailyLoad: Array<{ date: string; coachId: string; coachName: string; classCount: number; customerCount: number }>;
+  reconciliation: { paymentRevenueVnd: number; packageRevenueVnd: number; revenueMatches: boolean; completedBookings: number; appliedLedgers: number; progressMatches: boolean };
+};
+export type BackendReportSource = 'PAYMENT' | 'CLASS_SESSION' | 'BOOKING' | 'CUSTOMER_PACKAGE' | 'SESSION_LEDGER';
+export type BackendReportSourceRow = {
+  source: BackendReportSource;
+  id: string;
+  occurredAt: string;
+  status: string;
+  amountVnd?: number | null;
+  referenceId?: string | null;
+};
+export type BackendAuditLog = {
+  id: string;
+  actorId?: string | null;
+  branchId?: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  beforeState?: unknown;
+  afterState?: unknown;
+  reason?: string | null;
+  createdAt: string;
+};
+export type BackendCoachChangeRequest = {
+  id: string;
+  coachId: string;
+  coachName: string;
+  branchId: string;
+  type: CoachChangeRequestType;
+  targetEmploymentType?: CoachEmploymentType | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  reason: string;
+  status: CoachChangeRequestStatus;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  reviewReason?: string | null;
+  createdAt: string;
+};
+export type BackendOperationSettings = {
+  branchId: string;
+  gymName: string;
+  phone?: string | null;
+  address?: string | null;
+  openingStart: string;
+  openingEnd: string;
+  bookingLockMinutes: number;
+  noShowDeductsSession: boolean;
+};
+export type BackendCustomer = {
+  id: string;
+  userAccountId: string;
+  branchId: string;
+  phone: string;
+  fullName: string;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+  healthProfile?: {
+    medicalConditions?: string | null;
+    injuryHistory?: string | null;
+    healthNote?: string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type BackendPage<T> = {
+  content: T[];
+  number: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+};
+
+const SESSION_KEY = 'women-gym-admin-session';
+const ADMIN_DEVICE_ID = 'women-gym-admin-web';
+const SESSION_EXPIRED_EVENT = 'women-gym-admin-session-expired';
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+let refreshPromise: Promise<AuthSession> | null = null;
+
+export const api = axios.create({
+  // Do not append /api: the Spring Boot controllers are rooted at /auth, /customers, ...
+  baseURL: API_URL,
+  timeout: 10_000,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+export function getStoredSession(): AuthSession | null {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AuthSession;
+  } catch {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+export function saveSession(session: AuthSession | null) {
+  if (!session) {
+    localStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+api.interceptors.request.use((config) => {
+  const token = getStoredSession()?.accessToken;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error: unknown) => {
+    if (!axios.isAxiosError(error) || error.response?.status !== 401 || !error.config) {
+      return Promise.reject(error);
+    }
+    const original = error.config as typeof error.config & { _sessionRetry?: boolean };
+    const session = getStoredSession();
+    if (
+      original._sessionRetry
+      || original.url?.includes('/auth/refresh')
+      || original.url?.includes('/auth/otp/')
+      || !session?.refreshToken
+    ) {
+      saveSession(null);
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      return Promise.reject(error);
+    }
+    original._sessionRetry = true;
+    try {
+      refreshPromise ??= axios.post<ApiEnvelope<AuthSession>>(
+        `${API_URL}/auth/refresh`,
+        { refreshToken: session.refreshToken, deviceId: ADMIN_DEVICE_ID },
+        { headers: { 'Content-Type': 'application/json' }, timeout: 10_000 },
+      ).then((response) => {
+        if (!response.data.success) throw new Error(response.data.message);
+        saveSession(response.data.data);
+        return response.data.data;
+      }).finally(() => {
+        refreshPromise = null;
+      });
+      const refreshed = await refreshPromise;
+      original.headers.Authorization = `Bearer ${refreshed.accessToken}`;
+      return api.request(original);
+    } catch (refreshError) {
+      saveSession(null);
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      return Promise.reject(refreshError);
+    }
+  },
+);
+
+export function onSessionExpired(listener: () => void) {
+  window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+  return () => window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+}
+
+export function apiErrorMessage(error: unknown) {
+  if (axios.isAxiosError<ApiEnvelope<unknown>>(error)) {
+    return error.response?.data?.message ?? error.message;
+  }
+  return 'Không thể kết nối Backend. Kiểm tra VITE_API_URL và server Spring Boot.';
+}
+
+async function unwrap<T>(request: Promise<{ data: ApiEnvelope<T> }>): Promise<T> {
+  const response = await request;
+  if (!response.data.success) throw new Error(response.data.message);
+  return response.data.data;
+}
+
+export const backend = {
+  requestOtp: (phone: string, deviceId: string) =>
+    unwrap<{ challengeId: string; expiresAt: string; resendAvailableAt: string }>(api.post('/auth/otp/request', { phone, deviceId })),
+  verifyOtp: (challengeId: string, code: string, deviceId: string) =>
+    unwrap<AuthSession>(api.post('/auth/otp/verify', { challengeId, code, deviceId })),
+  refresh: (refreshToken: string, deviceId = ADMIN_DEVICE_ID) =>
+    unwrap<AuthSession>(api.post('/auth/refresh', { refreshToken, deviceId })),
+  logout: (refreshToken: string) =>
+    unwrap<void>(api.post('/auth/logout', { refreshToken })),
+  logoutAll: () => unwrap<void>(api.post('/auth/logout-all')),
+  me: () => unwrap<{ id: string; phone: string; roles: string[] }>(api.get('/me')),
+  branches: () => unwrap<Array<{ id: string; code: string; name: string; status: string }>>(api.get('/admin/branches')),
+  createBranch: (payload: { code: string; name: string; address?: string; phone?: string }) =>
+    unwrap<{ id: string; code: string; name: string; address?: string | null; phone?: string | null; status: string }>(
+      api.post('/admin/branches', payload),
+    ),
+  createAdmin: (payload: { phone: string; branchIds: string[]; permissions: Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'> }) =>
+    unwrap<{ id: string; phone: string; branchIds: string[]; permissions: string[]; status: string }>(
+      api.post('/admin/accounts', payload),
+    ),
+  operationSettings: (branchId: string) =>
+    unwrap<BackendOperationSettings>(
+      api.get(`/admin/branches/${branchId}/operation-settings`),
+    ),
+  customers: (branchId: string, query = '', page = 0, size = 100) =>
+    unwrap<BackendPage<BackendCustomer>>(
+      api.get('/customers', {
+        params: {
+          branchId,
+          page,
+          size,
+          sort: 'createdAt,desc',
+          ...(query ? { query } : {}),
+        },
+      }),
+    ),
+  createCustomer: (payload: { branchId: string; phone: string; fullName: string; dateOfBirth: string; address?: string; medicalConditions?: string; injuryHistory?: string; healthNote?: string }) =>
+    unwrap<{ id: string; phone: string; fullName: string; status: string; createdAt: string }>(api.post('/customers', payload)),
+  updateCustomerStatus: (customerId: string, status: 'ACTIVE' | 'INACTIVE', reason: string) =>
+    unwrap<{ id: string; phone: string; fullName: string; status: string; createdAt: string }>(
+      api.patch(`/customers/${customerId}`, { status, reason }),
+    ),
+  customerPackages: (customerId: string) => unwrap<BackendCustomerPackage[]>(api.get(`/customers/${customerId}/packages`)),
+  updateCustomerPackageStatus: (customerPackageId: string, status: 'ACTIVE' | 'PAUSED', reason: string) =>
+    unwrap<{ id: string; status: string }>(
+      api.patch(`/customer-packages/${customerPackageId}/status`, { status, reason }),
+    ),
+  createCustomerPackage: (customerId: string, idempotencyKey: string, payload: { packagePlanId: string; amountVnd: number; paymentMethod: 'CASH' | 'BANK_TRANSFER'; paymentReference?: string; initialMeasurement: Record<string, number | null>; goal: { note: string } }) =>
+    unwrap<BackendCustomerPackage>(api.post(`/customers/${customerId}/packages`, payload, { headers: { 'Idempotency-Key': idempotencyKey } })),
+  packagePlans: () => unwrap<unknown>(api.get('/package-plans')),
+  coaches: (branchId: string) => unwrap<BackendCoach[]>(api.get('/coaches', { params: { branchId } })),
+  createCoach: (payload: { branchId: string; phone: string; fullName: string; employmentType: 'FULL_TIME' | 'PART_TIME' }) =>
+    unwrap<BackendCoach>(api.post('/coaches', payload)),
+  updateCoach: (coachId: string, payload: { fullName?: string; employmentType?: 'FULL_TIME' | 'PART_TIME'; status?: 'ACTIVE' | 'INACTIVE' }) =>
+    unwrap<BackendCoach>(api.patch(`/coaches/${coachId}`, payload)),
+  coachSchedule: (coachId: string, from: string, to: string) => unwrap<Array<{ id: string; startsAt: string; endsAt: string; type: string; reason?: string | null }>>(api.get(`/coaches/${coachId}/schedule`, { params: { from, to } })),
+  bookingDemands: (branchId: string, scheduleWeekId: string) =>
+    unwrap<BackendBookingDemand[]>(
+      api.get('/booking-demands', { params: { branchId, scheduleWeekId } }),
+    ),
+  scheduleWeeks: (branchId: string) => unwrap<BackendScheduleWeek[]>(api.get('/schedule-weeks', { params: { branchId } })),
+  scheduleOperations: (scheduleWeekId: string) => unwrap<BackendScheduleOperations>(api.get(`/schedule-weeks/${scheduleWeekId}/operations`)),
+  createClassSessions: (scheduleWeekId: string, payload: { startsAt: string; planCode: string; planCapacity: number; classCount: number }) => unwrap<BackendClassSession[]>(api.post(`/schedule-weeks/${scheduleWeekId}/sessions`, payload)),
+  assignClassCoach: (classSessionId: string, coachId: string) => unwrap<BackendClassSession>(api.put(`/class-sessions/${classSessionId}/coach`, { coachId })),
+  unassignClassCoach: (classSessionId: string) => unwrap<BackendClassSession>(api.delete(`/class-sessions/${classSessionId}/coach`)),
+  publishSchedule: (scheduleWeekId: string, idempotencyKey: string) => unwrap<{ scheduleWeekId: string; status: string; publishedAt: string; sessionCount: number; assignedBookingCount: number }>(api.post(`/schedule-weeks/${scheduleWeekId}/publish`, undefined, { headers: { 'Idempotency-Key': idempotencyKey } })),
+  reopenClass: (classSessionId: string, reason: string) => unwrap<{ classSessionId: string; status: string; completedCount: number; noShowCount: number }>(api.post(`/class-sessions/${classSessionId}/reopen`, { reason })),
+  finalAssessments: (branchId: string) => unwrap<BackendFinalAssessmentQueueItem[]>(api.get('/admin/final-assessments', { params: { branchId } })),
+  assignFinalAssessmentCoach: (customerPackageId: string, coachId: string) =>
+    unwrap<BackendFinalAssessment>(
+      api.put(`/customer-packages/${customerPackageId}/final-assessment/assignee`, { coachId }),
+    ),
+  reviewFinalAssessment: (customerPackageId: string, decision: 'APPROVE' | 'REJECT', reason?: string) => unwrap<BackendFinalAssessment>(api.post(`/customer-packages/${customerPackageId}/final-assessment/review`, { decision, reason })),
+  report: (params: Record<string, string>) => unwrap<BackendAdminReport>(api.get('/admin/reports', { params })),
+  reportDrillDown: (params: Record<string, string>) =>
+    unwrap<BackendReportSourceRow[]>(api.get('/admin/reports/drill-down', { params })),
+  auditLogs: (branchId: string) =>
+    unwrap<BackendAuditLog[]>(api.get('/admin/audit-logs', { params: { branchId } })),
+  coachChangeRequests: (branchId: string) =>
+    unwrap<BackendCoachChangeRequest[]>(
+      api.get('/admin/coach-change-requests', { params: { branchId } }),
+    ),
+  reviewCoachChangeRequest: (
+    requestId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reason: string,
+  ) =>
+    unwrap<BackendCoachChangeRequest>(
+      api.post(`/admin/coach-change-requests/${requestId}/review`, {
+        decision,
+        reason,
+      }),
+    ),
+};

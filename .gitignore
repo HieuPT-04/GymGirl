@@ -12,3 +12,17 @@ backups/
 
 AGENTS.md
 Task.md
+
+# Frontend / shared TypeScript workspaces
+frontend/**/node_modules/
+frontend/**/.expo/
+frontend/**/dist/
+frontend/**/dist-web-check/
+frontend/**/web-build/
+frontend/**/.env*
+!frontend/**/.env.example
+frontend/**/*.tsbuildinfo
+frontend/**/.agents/
+frontend/**/skills-lock.json
+contracts/node_modules/
+contracts/.env*
