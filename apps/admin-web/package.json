@@ -18,7 +18,7 @@
     "@women-gym/contracts": "file:../../packages/contracts",
     "axios": "^1.18.1",
     "lucide-react": "^1.25.0",
-    "motion": "^12.42.2",
+    "motion": "^13.1.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-hook-form": "^7.82.0",
