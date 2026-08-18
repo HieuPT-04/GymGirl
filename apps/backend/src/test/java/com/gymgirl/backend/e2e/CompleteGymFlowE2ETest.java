@@ -168,6 +168,9 @@ class CompleteGymFlowE2ETest {
                 UUID.fromString(booking.path("scheduleWeekId").asText());
 
         mutableClock.setInstant(SCHEDULING_TIME);
+        adminToken = login(ADMIN_PHONE, "e2e-admin-scheduling");
+        customerToken = login(CUSTOMER_PHONE, "e2e-user-scheduling");
+        coachToken = login(COACH_PHONE, "e2e-pt-scheduling");
         JsonNode sessions = data(mockMvc.perform(post(
                                 "/schedule-weeks/{scheduleWeekId}/sessions",
                                 scheduleWeekId
