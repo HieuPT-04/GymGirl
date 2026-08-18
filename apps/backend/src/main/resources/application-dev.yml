@@ -14,8 +14,8 @@ spring:
 
 logging:
   level:
-    root: ${LOG_LEVEL_ROOT}
-    com.gymgirl.backend: ${LOG_LEVEL_APP}
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.gymgirl.backend: ${LOG_LEVEL_APP:INFO}
 
 app:
   jwt:
