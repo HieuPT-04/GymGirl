@@ -18,6 +18,10 @@ jobs:
     name: Maven verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      JWT_ISSUER: gym-girl-ci
+      JWT_SECRET: gym-girl-ci-only-secret-key-at-least-32-characters
+      CORS_ALLOWED_ORIGINS: http://localhost:4173
 
     steps:
       - name: Checkout repository
