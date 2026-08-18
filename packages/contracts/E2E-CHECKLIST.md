@@ -63,7 +63,8 @@ từng buổi. Phần này vẫn phải được chứng minh bằng bước pub
 - Shared contracts: TypeScript typecheck thành công.
 - Đã đối chiếu tĩnh toàn bộ URL và HTTP method trong Admin/Mobile với Spring
   controllers: mọi endpoint FE đang gọi đều có endpoint Backend tương ứng.
-- Backend: toàn bộ `./mvnw test` đạt 94/94 test, gồm unit, contract,
+- Backend: toàn bộ `cd apps/backend && ./mvnw test` đạt 94/94 test, gồm unit,
+  contract,
   security, integration và E2E chạy với PostgreSQL 16/Flyway thật qua
   Testcontainers.
 - Test xóa availability, luồng tạo khách → mua gói → booking → phân PT
@@ -82,7 +83,7 @@ từng buổi. Phần này vẫn phải được chứng minh bằng bước pub
 Chạy kiểm tra readiness trước khi bắt đầu E2E:
 
 ```bash
-cd contracts
+cd packages/contracts
 npm run check:integration
 ```
 
@@ -90,7 +91,7 @@ npm run check:integration
 toàn bộ Backend unit/integration/E2E và cuối cùng là API readiness:
 
 ```bash
-cd contracts
+cd packages/contracts
 npm run verify:workspace
 ```
 

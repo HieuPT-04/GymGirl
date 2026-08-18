@@ -2,7 +2,9 @@
 
 set -Eeuo pipefail
 
-readonly OUTPUT_FILE="${1:-.env.staging}"
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+readonly OUTPUT_FILE="${1:-${PROJECT_ROOT}/.env.staging}"
 
 if [[ -e "${OUTPUT_FILE}" ]]; then
     echo "Refusing to overwrite existing ${OUTPUT_FILE}" >&2

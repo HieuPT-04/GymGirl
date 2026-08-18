@@ -4,6 +4,7 @@
       <env name="SPRING_PROFILES_ACTIVE" value="dev" />
     </envs>
     <module name="gym-girl-be" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/apps/backend" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="com.gymgirl.backend.GymGirlBeApplication" />
     <method v="2">
       <option name="Make" enabled="true" />

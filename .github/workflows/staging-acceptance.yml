@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "Dockerfile"
-      - "compose.staging.yml"
-      - "ops/staging/**"
-      - "src/main/**"
-      - "pom.xml"
+      - "apps/backend/Dockerfile"
+      - "apps/backend/src/main/**"
+      - "apps/backend/pom.xml"
+      - "infrastructure/compose.staging.yml"
+      - "infrastructure/ops/staging/**"
 
 permissions:
   contents: read
@@ -35,21 +35,21 @@ jobs:
           cache: maven
 
       - name: Create isolated staging secrets
-        run: ./ops/staging/generate-env.sh
+        run: ./infrastructure/ops/staging/generate-env.sh
 
       - name: Deploy local staging
-        run: ./ops/staging/deploy.sh
+        run: ./infrastructure/ops/staging/deploy.sh
 
       - name: Verify HTTPS, CORS and all clients
-        run: ./ops/staging/smoke-test.sh
+        run: ./infrastructure/ops/staging/smoke-test.sh
 
       - name: Verify encrypted backup restore
-        run: ./ops/backup/restore-drill.sh
+        run: ./infrastructure/ops/backup/restore-drill.sh
 
       - name: Show service logs after failure
         if: failure()
-        run: docker compose --env-file .env.staging -f compose.staging.yml logs
+        run: docker compose --env-file .env.staging -f infrastructure/compose.staging.yml logs
 
       - name: Remove staging
         if: always()
-        run: docker compose --env-file .env.staging -f compose.staging.yml down --volumes
+        run: docker compose --env-file .env.staging -f infrastructure/compose.staging.yml down --volumes

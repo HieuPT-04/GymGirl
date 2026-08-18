@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-readonly PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 readonly POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:16-alpine}"
 readonly RESTIC_IMAGE="${RESTIC_IMAGE:-restic/restic:0.18.1}"
 readonly DRILL_ID="gym-girl-restore-drill-$$"
@@ -57,7 +57,7 @@ while IFS= read -r migration; do
     docker exec -i "${SOURCE_CONTAINER}" \
         psql --set=ON_ERROR_STOP=1 -U postgres -d "${DATABASE_NAME}" \
         <"${migration}" >/dev/null
-done < <(find "${PROJECT_ROOT}/src/main/resources/db/migration" \
+done < <(find "${PROJECT_ROOT}/apps/backend/src/main/resources/db/migration" \
     -type f -name 'V*.sql' | sort -V)
 
 docker exec -i "${SOURCE_CONTAINER}" \

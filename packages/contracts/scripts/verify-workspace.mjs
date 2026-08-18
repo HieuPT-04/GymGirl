@@ -3,30 +3,31 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const contractsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const repositoryDir = path.resolve(contractsDir, '..');
+const repositoryDir = path.resolve(contractsDir, '..', '..');
+const appsDir = path.join(repositoryDir, 'apps');
 
 const steps = [
   {
     label: 'Admin Web · test',
-    cwd: path.join(repositoryDir, 'frontend', 'admin-web'),
+    cwd: path.join(appsDir, 'admin-web'),
     command: 'npm',
     args: ['test', '--', '--run'],
   },
   {
     label: 'Admin Web · build',
-    cwd: path.join(repositoryDir, 'frontend', 'admin-web'),
+    cwd: path.join(appsDir, 'admin-web'),
     command: 'npm',
     args: ['run', 'build'],
   },
   {
     label: 'Mobile · typecheck',
-    cwd: path.join(repositoryDir, 'frontend', 'mobile'),
+    cwd: path.join(appsDir, 'mobile'),
     command: 'npx',
     args: ['tsc', '--noEmit'],
   },
   {
     label: 'Mobile · Expo Web export',
-    cwd: path.join(repositoryDir, 'frontend', 'mobile'),
+    cwd: path.join(appsDir, 'mobile'),
     command: 'npx',
     args: ['expo', 'export', '--platform', 'web', '--output-dir', 'dist-web-check'],
   },
@@ -44,7 +45,7 @@ const steps = [
   },
   {
     label: 'Backend · full unit/integration/E2E suite',
-    cwd: repositoryDir,
+    cwd: path.join(appsDir, 'backend'),
     command: './mvnw',
     args: ['test'],
   },

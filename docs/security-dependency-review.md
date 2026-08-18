@@ -25,6 +25,7 @@ Review date: 2026-07-24
 Verification command:
 
 ```bash
+cd apps/backend
 ./mvnw --no-transfer-progress versions:display-dependency-updates \
   -DallowSnapshots=false
 ```

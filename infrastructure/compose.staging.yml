@@ -20,7 +20,7 @@ services:
 
   app:
     build:
-      context: .
+      context: ../apps/backend
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:

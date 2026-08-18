@@ -1,4 +1,4 @@
-# Gym Girl Be
+# Women Gym Monorepo
 
 Monorepo cho hệ thống quản lý phòng gym nữ, gồm Backend Spring Boot, Admin Web
 React và ứng dụng Mobile React Native/Expo.
@@ -7,37 +7,43 @@ React và ứng dụng Mobile React Native/Expo.
 
 ```text
 .
-├── src/                    # Backend Spring Boot
-├── frontend/
+├── apps/
+│   ├── backend/            # Spring Boot + Maven
 │   ├── admin-web/          # React + TypeScript + Vite
 │   └── mobile/             # React Native + Expo
-├── contracts/              # TypeScript contracts và smoke-test tích hợp
-├── pom.xml
-└── docker-compose.yml
+├── packages/
+│   └── contracts/          # TypeScript contracts và smoke-test tích hợp
+├── infrastructure/
+│   ├── docker-compose.yml  # PostgreSQL local
+│   ├── compose.staging.yml # Staging HTTPS
+│   └── ops/                # Backup, monitoring và staging scripts
+├── docs/
+├── postman/
+└── .github/                # CI, security scan và Dependabot
 ```
 
 Dependencies, file build và cấu hình `.env` không được commit. Hai frontend
-dùng chung package local `@women-gym/contracts` từ thư mục `contracts/`.
+dùng chung package local `@women-gym/contracts` từ `packages/contracts/`.
 
 ## Chạy frontend
 
 ```bash
 # Admin Web
-cd frontend/admin-web
-npm install
+cd apps/admin-web
+npm ci
 npm run dev
 
 # Mobile / Expo
-cd frontend/mobile
-npm install
+cd apps/mobile
+npm ci
 npm run dev
 ```
 
 Kiểm tra toàn bộ monorepo sau khi Backend đang chạy ở cổng `8080`:
 
 ```bash
-cd contracts
-npm install
+cd packages/contracts
+npm ci
 npm run verify:workspace
 ```
 
@@ -58,7 +64,8 @@ Java 17 được chọn vì máy hiện tại đang có Java 17 và tài liệu 
 ## Chạy local
 
 ```bash
-docker compose up -d postgres
+docker compose -f infrastructure/docker-compose.yml up -d postgres
+cd apps/backend
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
@@ -71,9 +78,9 @@ curl http://localhost:8080/actuator/health
 Staging gần production được dựng bằng PostgreSQL, app non-root và Caddy HTTPS:
 
 ```bash
-./ops/staging/generate-env.sh
-./ops/staging/deploy.sh
-./ops/staging/smoke-test.sh
+./infrastructure/ops/staging/generate-env.sh
+./infrastructure/ops/staging/deploy.sh
+./infrastructure/ops/staging/smoke-test.sh
 ```
 
 Chi tiết vận hành và nghiệm thu nằm trong `docs/staging-runbook.md`.
@@ -81,13 +88,14 @@ Chi tiết vận hành và nghiệm thu nằm trong `docs/staging-runbook.md`.
 Không có profile mặc định. Mỗi môi trường phải chọn profile rõ ràng; production
 chạy với `SPRING_PROFILES_ACTIVE=prod`.
 
-Trong IntelliJ, chọn Run Configuration `Gym Girl Be (local)`. Cấu hình này tự
-bật profile `dev`; PostgreSQL local dùng các giá trị trong `.env` và cổng
-`5433` để không xung đột với PostgreSQL khác trên máy.
+Trong IntelliJ, import Maven project `apps/backend/pom.xml`, sau đó chọn Run
+Configuration `Gym Girl Be (local)`. Cấu hình này tự bật profile `dev`;
+PostgreSQL local dùng các giá trị trong `apps/backend/.env` và cổng `5433` để
+không xung đột với PostgreSQL khác trên máy.
 
-`.env` là nguồn cấu hình local duy nhất cho database, JWT, OTP, booking,
-timezone, CORS và logging. File này bị Git ignore và không được đưa lên
-repository.
+`apps/backend/.env` là nguồn cấu hình local duy nhất cho database, JWT, OTP,
+booking, timezone, CORS và logging. File này bị Git ignore và không được đưa
+lên repository.
 
 ## Dữ liệu hệ thống và seed môi trường dev
 
@@ -416,13 +424,15 @@ các khung giờ đã mở cho đúng loại gói, kèm `remainingCapacity` và 
 
 ## Continuous Integration
 
-GitHub Actions chạy `./mvnw clean verify` trên mọi pull request và mỗi lần
-push vào `main`. Pipeline dùng Java 17, Maven cache và Docker có sẵn trên
-Ubuntu runner để chạy PostgreSQL Testcontainers, Flyway và security test.
+GitHub Actions chạy Backend từ `apps/backend`, Admin Web từ `apps/admin-web`,
+Mobile từ `apps/mobile` và contracts từ `packages/contracts`. Pipeline Backend
+dùng Java 17, Maven cache và Docker trên Ubuntu runner để chạy PostgreSQL
+Testcontainers, Flyway và security test.
 
 ## Quy tắc triển khai
 
-- Làm theo thứ tự trong [Task.md](Task.md).
+- Mỗi thay đổi nghiệp vụ cần có test phù hợp và chạy đúng pipeline của app bị
+  ảnh hưởng.
 - Không expose JPA Entity trực tiếp qua API.
 - Không hard-code 12 buổi; luôn dùng `totalSessions`.
 - Tiền dùng số nguyên VND; số đo dùng `BigDecimal`.

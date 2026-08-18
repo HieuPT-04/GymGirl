@@ -31,4 +31,5 @@ jobs:
           cache: maven
 
       - name: Compile and run all tests
+        working-directory: apps/backend
         run: ./mvnw --batch-mode --no-transfer-progress clean verify
