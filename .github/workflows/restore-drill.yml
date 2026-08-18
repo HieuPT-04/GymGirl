@@ -23,4 +23,4 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Restore encrypted backup into clean PostgreSQL
-        run: ./ops/backup/restore-drill.sh
+        run: ./infrastructure/ops/backup/restore-drill.sh

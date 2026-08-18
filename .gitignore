@@ -1,4 +1,5 @@
 target/
+apps/backend/target/
 .idea/
 .vscode/
 *.iml
@@ -14,15 +15,15 @@ AGENTS.md
 Task.md
 
 # Frontend / shared TypeScript workspaces
-frontend/**/node_modules/
-frontend/**/.expo/
-frontend/**/dist/
-frontend/**/dist-web-check/
-frontend/**/web-build/
-frontend/**/.env*
-!frontend/**/.env.example
-frontend/**/*.tsbuildinfo
-frontend/**/.agents/
-frontend/**/skills-lock.json
-contracts/node_modules/
-contracts/.env*
+apps/**/node_modules/
+apps/**/.expo/
+apps/**/dist/
+apps/**/dist-web-check/
+apps/**/web-build/
+apps/**/.env*
+!apps/**/.env.example
+apps/**/*.tsbuildinfo
+apps/**/.agents/
+apps/**/skills-lock.json
+packages/**/node_modules/
+packages/**/.env*

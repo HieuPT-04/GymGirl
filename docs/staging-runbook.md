@@ -8,8 +8,8 @@ OTP.
 ## Deploy
 
 ```bash
-./ops/staging/generate-env.sh
-./ops/staging/deploy.sh
+./infrastructure/ops/staging/generate-env.sh
+./infrastructure/ops/staging/deploy.sh
 ```
 
 The generated `.env.staging` is mode `0600` and ignored by Git. The deploy
@@ -41,9 +41,9 @@ Production does not load this provider or the staging seed.
 ## Acceptance
 
 ```bash
-./ops/staging/smoke-test.sh
-./ops/backup/restore-drill.sh
-./mvnw verify
+./infrastructure/ops/staging/smoke-test.sh
+./infrastructure/ops/backup/restore-drill.sh
+cd apps/backend && ./mvnw verify
 ```
 
 The smoke test waits for readiness, validates HTTPS, the configured CORS
@@ -55,9 +55,9 @@ database.
 Inspect or remove the environment:
 
 ```bash
-docker compose --env-file .env.staging -f compose.staging.yml ps
-docker compose --env-file .env.staging -f compose.staging.yml logs
-docker compose --env-file .env.staging -f compose.staging.yml down
+docker compose --env-file .env.staging -f infrastructure/compose.staging.yml ps
+docker compose --env-file .env.staging -f infrastructure/compose.staging.yml logs
+docker compose --env-file .env.staging -f infrastructure/compose.staging.yml down
 ```
 
 Do not use `--volumes` unless staging data is intentionally being discarded.

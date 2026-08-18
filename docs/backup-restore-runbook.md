@@ -30,7 +30,8 @@ export BACKUP_RETENTION_DAYS=30
 ```
 
 Initialize the remote repository once with `restic init`, then install
-`ops/backup/crontab.example` as `/etc/cron.d/gym-girl-backup`. Alert when the
+`infrastructure/ops/backup/crontab.example` as
+`/etc/cron.d/gym-girl-backup`. Alert when the
 job has no successful completion for 26 hours. Never store this environment
 file, the Restic password or cloud credentials in Git.
 
@@ -38,7 +39,7 @@ file, the Restic password or cloud credentials in Git.
 
 ```bash
 sudo -u gym-girl-backup bash -c \
-  '. /etc/gym-girl/backup.env && /opt/gym-girl/ops/backup/backup.sh'
+  '. /etc/gym-girl/backup.env && /opt/gym-girl/infrastructure/ops/backup/backup.sh'
 ```
 
 Confirm the new snapshot with `restic snapshots --tag gym-girl`. The backup
@@ -58,7 +59,7 @@ which is reserved for isolated drills.
    export RESTORE_CONFIRM_DATABASE=women_gym_recovery
    ```
 
-4. Run `ops/backup/restore.sh`.
+4. Run `infrastructure/ops/backup/restore.sh`.
 5. Verify Flyway history, branch/customer/package counts and a read-only
    application smoke test against the recovery database.
 6. Point the application at the recovery database only after approval, then
@@ -73,7 +74,7 @@ to restore when the target equals the configured source database.
 Run at least monthly and after migration or backup-tool changes:
 
 ```bash
-./ops/backup/restore-drill.sh
+./infrastructure/ops/backup/restore-drill.sh
 ```
 
 The drill starts isolated source and restore PostgreSQL containers, applies all

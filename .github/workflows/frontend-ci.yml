@@ -4,15 +4,17 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "frontend/**"
-      - "contracts/**"
+      - "apps/admin-web/**"
+      - "apps/mobile/**"
+      - "packages/contracts/**"
       - ".github/workflows/frontend-ci.yml"
   push:
     branches:
       - main
     paths:
-      - "frontend/**"
-      - "contracts/**"
+      - "apps/admin-web/**"
+      - "apps/mobile/**"
+      - "packages/contracts/**"
       - ".github/workflows/frontend-ci.yml"
 
 permissions:
@@ -37,14 +39,14 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: contracts/package-lock.json
+          cache-dependency-path: packages/contracts/package-lock.json
 
       - name: Install dependencies
-        working-directory: contracts
+        working-directory: packages/contracts
         run: npm ci
 
       - name: Typecheck contracts
-        working-directory: contracts
+        working-directory: packages/contracts
         run: npm run typecheck
 
   admin-web:
@@ -61,18 +63,18 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/admin-web/package-lock.json
+          cache-dependency-path: apps/admin-web/package-lock.json
 
       - name: Install dependencies
-        working-directory: frontend/admin-web
+        working-directory: apps/admin-web
         run: npm ci
 
       - name: Run tests
-        working-directory: frontend/admin-web
+        working-directory: apps/admin-web
         run: npm test
 
       - name: Build production bundle
-        working-directory: frontend/admin-web
+        working-directory: apps/admin-web
         run: npm run build
 
   mobile:
@@ -91,16 +93,16 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend/mobile/package-lock.json
+          cache-dependency-path: apps/mobile/package-lock.json
 
       - name: Install dependencies
-        working-directory: frontend/mobile
+        working-directory: apps/mobile
         run: npm ci
 
       - name: Typecheck application
-        working-directory: frontend/mobile
+        working-directory: apps/mobile
         run: npm exec tsc -- --noEmit
 
       - name: Export Expo Web bundle
-        working-directory: frontend/mobile
+        working-directory: apps/mobile
         run: npm exec expo -- export --platform web --output-dir dist-web-check

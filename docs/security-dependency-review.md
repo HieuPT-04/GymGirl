@@ -6,9 +6,9 @@ Review date: 2026-07-24
 
 - Trivy scans committed dependencies, configuration and secrets on every push,
   pull request and weekly schedule. High or critical findings fail the workflow.
-- GitHub Dependency Review rejects pull requests that add dependencies with high
-  or critical known vulnerabilities.
-- Dependabot checks Maven and GitHub Actions dependencies every week.
+- Trivy is the pull-request dependency gate because GitHub Dependency Review
+  requires GitHub Advanced Security, which is not enabled for this repository.
+- Dependabot checks Maven, npm and GitHub Actions dependencies every week.
 
 ## Dependency decisions
 
@@ -25,6 +25,7 @@ Review date: 2026-07-24
 Verification command:
 
 ```bash
+cd apps/backend
 ./mvnw --no-transfer-progress versions:display-dependency-updates \
   -DallowSnapshots=false
 ```

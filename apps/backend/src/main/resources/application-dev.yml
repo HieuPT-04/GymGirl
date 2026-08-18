@@ -1,0 +1,25 @@
+spring:
+  config:
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/dev-migration
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.gymgirl.backend: ${LOG_LEVEL_APP:INFO}
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER}
+    secret: ${JWT_SECRET}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
