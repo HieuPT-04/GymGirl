@@ -44,7 +44,7 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
             WHERE customer.homeBranchId = :branchId
               AND (:status IS NULL OR customer.status = :status)
               AND (
-                    :query IS NULL
+                    :query = ''
                     OR LOWER(customer.fullName) LIKE LOWER(CONCAT('%', :query, '%'))
                     OR customer.userAccount.normalizedPhone LIKE CONCAT('%', :query, '%')
               )

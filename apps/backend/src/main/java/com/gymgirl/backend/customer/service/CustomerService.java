@@ -88,7 +88,10 @@ public class CustomerService {
             Pageable pageable
     ) {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
-        String normalizedQuery = StringUtils.hasText(query) ? query.trim() : null;
+        // Keep the parameter typed as String even when the search box is empty.
+        // Passing null to the JPQL CONCAT/LOWER expression makes PostgreSQL
+        // infer a bytea parameter (lower(bytea)), causing GET /customers to fail.
+        String normalizedQuery = StringUtils.hasText(query) ? query.trim() : "";
         return customerRepository.search(branchId, normalizedQuery, status, pageable)
                 .map(customerMapper::toResponse);
     }
