@@ -43,6 +43,10 @@ public class AccessControlService {
         }
     }
 
+    public boolean hasRole(UUID actorId, RoleCode role) {
+        return userAccountRepository.existsByIdAndRolesCode(actorId, role.name());
+    }
+
     @Transactional(readOnly = true)
     public void requirePermission(UUID actorId, PermissionCode permission) {
         requireRole(actorId, RoleCode.ADMIN);

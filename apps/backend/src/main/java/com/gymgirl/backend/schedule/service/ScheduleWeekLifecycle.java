@@ -32,14 +32,11 @@ public class ScheduleWeekLifecycle {
         if (currentStatus == ScheduleWeekStatus.PUBLISHED) {
             return ScheduleWeekStatus.PUBLISHED;
         }
-        if (!now.isBefore(at(weekStart.minusDays(1), LocalTime.of(18, 0)))) {
+        if (!now.isBefore(at(weekStart.minusDays(1), LocalTime.of(21, 0)))) {
             return ScheduleWeekStatus.SCHEDULING;
         }
-        if (!now.isBefore(atStartOfDay(weekStart.minusDays(3)))) {
+        if (!now.isBefore(at(weekStart.minusDays(3), LocalTime.of(22, 0)))) {
             return ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
-        }
-        if (!now.isBefore(at(weekStart.minusDays(4), LocalTime.of(22, 0)))) {
-            return ScheduleWeekStatus.PREPARING_CUSTOMER_BOOKING;
         }
         if (!now.isBefore(atStartOfDay(weekStart.minusWeeks(1)))) {
             return ScheduleWeekStatus.PT_AVAILABILITY_OPEN;
@@ -57,6 +54,14 @@ public class ScheduleWeekLifecycle {
         requireMonday(weekStart);
         Instant opensAt = at(weekStart.minusDays(1), LocalTime.of(18, 0));
         Instant closesAt = at(weekStart.minusDays(1), LocalTime.of(22, 0));
+        return !now.isBefore(opensAt) && now.isBefore(closesAt);
+    }
+
+    /** PT đăng ký ca từ đầu tuần đến 22:00 Thứ Sáu trước tuần tập kế tiếp. */
+    public boolean isPtAvailabilityWindow(LocalDate weekStart, Instant now) {
+        requireMonday(weekStart);
+        Instant opensAt = atStartOfDay(weekStart.minusWeeks(1));
+        Instant closesAt = at(weekStart.minusDays(3), LocalTime.of(22, 0));
         return !now.isBefore(opensAt) && now.isBefore(closesAt);
     }
 
