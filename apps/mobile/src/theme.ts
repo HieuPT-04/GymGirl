@@ -1,15 +1,15 @@
 export const colors = {
-  canvas: '#F5EFE8',
-  surface: '#FFFDFC',
+  canvas: '#F7F3F0',
+  surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  surfaceWarm: '#F0E4DA',
-  ink: '#21191C',
+  surfaceWarm: '#FDE7EE',
+  ink: '#1F1F1F',
   inkSoft: '#4D4145',
   muted: '#82757A',
-  line: '#E4D8D1',
-  berry: '#A51F50',
-  berryDeep: '#6E1235',
-  berrySoft: '#F4DCE5',
+  line: '#E9DFDA',
+  berry: '#B91F55',
+  berryDeep: '#9F1948',
+  berrySoft: '#FFF5F8',
   coral: '#EE725F',
   coralSoft: '#F9DDD6',
   sage: '#B7C8AF',
@@ -19,24 +19,24 @@ export const colors = {
 };
 
 export const fonts = {
-  regular: 'Outfit_400Regular',
-  medium: 'Outfit_500Medium',
-  semiBold: 'Outfit_600SemiBold',
-  bold: 'Outfit_700Bold',
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semiBold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
 };
 
 export const radii = {
-  sm: 12,
-  md: 18,
-  lg: 24,
-  xl: 30,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
   pill: 999,
 };
 
 export const shadow = {
-  shadowColor: '#331624',
-  shadowOffset: { width: 0, height: 10 },
-  shadowOpacity: 0.07,
-  shadowRadius: 20,
-  elevation: 4,
+  shadowColor: '#1F1F1F',
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.05,
+  shadowRadius: 12,
+  elevation: 2,
 };

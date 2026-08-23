@@ -183,7 +183,7 @@ export type BackendNotification = {
 };
 
 const SESSION_KEY = 'women-gym-api-session-v1';
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:8080';
 export const mobileDeviceId = `women-gym-${Platform.OS}`;
 let refreshPromise: Promise<AuthSession> | null = null;
 

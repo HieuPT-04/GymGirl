@@ -13,12 +13,12 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
   useFonts,
-} from '@expo-google-fonts/outfit';
+} from '@expo-google-fonts/inter';
 import { NavGlyph, PressScale } from './src/components/Primitives';
 import {
   HistoryBooking,
@@ -298,12 +298,14 @@ const ptTabs: TabItem[] = [
 ];
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
-    Outfit_400Regular,
-    Outfit_500Medium,
-    Outfit_600SemiBold,
-    Outfit_700Bold,
-  });
+  const [fontsLoaded, fontError] = useFonts({
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+});
+
+
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [role, setRole] = useState<Role | null>(null);
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
@@ -476,12 +478,21 @@ export default function App() {
       .finally(() => setApiSyncing(false));
   }, [apiSession, role, syncNonce]);
 
-  if (!fontsLoaded) {
+  useEffect(() => {
+    console.log('fontsLoaded:', fontsLoaded);
+    console.log('fontError:', fontError);
+  }, [fontsLoaded, fontError]);
+
+  if (!fontsLoaded && !fontError) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="small" color={colors.berry} />
       </View>
     );
+  }
+
+  if (fontError) {
+    console.error('Inter font load error:', fontError);
   }
 
   const selectedDayMeta = bookingDays.find((day) => day.id === selectedDay) ?? bookingDays[0] ?? weekDays[0];
