@@ -1,6 +1,10 @@
 package com.gymgirl.backend.schedule.service;
 
 import com.gymgirl.backend.access.service.AccessControlService;
+import com.gymgirl.backend.access.model.RoleCode;
+import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.exception.AppException;
+import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.observability.SchedulerMonitor;
 import com.gymgirl.backend.schedule.dto.response.ScheduleWeekResponse;
 import com.gymgirl.backend.schedule.dto.response.CurrentNextScheduleWeeksResponse;
@@ -26,6 +30,7 @@ public class ScheduleWeekService {
 
     private final ScheduleWeekRepository scheduleWeekRepository;
     private final AccessControlService accessControlService;
+    private final CoachRepository coachRepository;
     private final ScheduleWeekLifecycle lifecycle;
     private final SchedulerMonitor schedulerMonitor;
     private final ScheduleWeekMapper mapper;
@@ -47,7 +52,24 @@ public class ScheduleWeekService {
             UUID actorId,
             UUID branchId
     ) {
-        List<ScheduleWeekResponse> weeks = currentAndNext(actorId, branchId);
+        List<ScheduleWeekResponse> weeks;
+        if (accessControlService.hasRole(actorId, RoleCode.ADMIN)) {
+            weeks = currentAndNext(actorId, branchId);
+        } else {
+            accessControlService.requireRole(actorId, RoleCode.PT);
+            boolean coachBelongsToBranch = coachRepository.findByUserAccountId(actorId)
+                    .map(coach -> coach.getBranchId().equals(branchId))
+                    .orElse(false);
+            if (!coachBelongsToBranch) {
+                throw new AppException(ErrorCode.ACCESS_DENIED);
+            }
+            Instant now = clock.instant();
+            LocalDate currentWeek = lifecycle.currentWeekStart(now);
+            weeks = List.of(
+                    synchronize(branchId, currentWeek, now),
+                    synchronize(branchId, currentWeek.plusWeeks(1), now)
+            ).stream().map(mapper::toResponse).toList();
+        }
         return new CurrentNextScheduleWeeksResponse(weeks.get(0), weeks.get(1));
     }
 
@@ -90,8 +112,9 @@ public class ScheduleWeekService {
                             .COACH_AVAILABILITY_OUTSIDE_WEEK
             );
         }
-        return synchronize(branchId, weekStart, now).getStatus()
-                == ScheduleWeekStatus.PT_AVAILABILITY_OPEN;
+        // PT đăng ký từ đầu tuần đến hạn chót Thứ Sáu 22:00.
+        // Không dùng status chung vì khung đặt lịch User bắt đầu sau đó.
+        return lifecycle.isPtAvailabilityWindow(weekStart, now);
     }
 
     @Transactional
