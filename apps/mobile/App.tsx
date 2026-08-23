@@ -261,7 +261,7 @@ const slotFromApi = (slot: BackendScheduleSlot, planCode: string): TrainingSlot 
     endTime: vietnamTime(slot.endsAt),
     available,
     total,
-    status: available === 0 ? 'full' : availabilityRatio <= 0.4 ? 'busy' : 'available',
+    status: !selectable ? 'unavailable' : available === 0 ? 'full' : availabilityRatio <= 0.4 ? 'busy' : 'available',
     note: slot.message,
     packageType: packageTypeFromApi(planCode),
     bookingStatus: slot.bookingStatus,

@@ -58,7 +58,7 @@ export function BookingScreen({
     return daySlots;
   }, [filter, selectedDayMeta.fullDate, slots]);
 
-  const openSlots = visibleSlots.filter((slot) => slot.status !== 'full' && slot.id !== currentSlotId).length;
+  const openSlots = visibleSlots.filter((slot) => ['available', 'busy'].includes(slot.status) && slot.id !== currentSlotId).length;
 
   return (
     <View style={styles.screen}>
@@ -144,7 +144,7 @@ export function BookingScreen({
           {visibleSlots.map((slot) => {
             const active = selectedSlot?.id === slot.id;
             const isCurrentSlot = slot.id === currentSlotId;
-            const disabled = slot.status === 'full' || isCurrentSlot;
+            const disabled = ['full', 'unavailable'].includes(slot.status) || isCurrentSlot;
             const percentage = (slot.total - slot.available) / slot.total;
             return (
               <PressScale
@@ -177,7 +177,7 @@ export function BookingScreen({
                       />
                     </View>
                     <Text style={[styles.capacityText, disabled && styles.slotTextDisabled]}>
-                      {isCurrentSlot ? 'Đang giữ' : disabled ? 'Hết chỗ' : `Còn ${slot.available} chỗ`}
+                      {isCurrentSlot ? 'Đang giữ' : slot.status === 'unavailable' ? slot.note : slot.status === 'full' ? 'Hết chỗ' : `Còn ${slot.available} chỗ`}
                     </Text>
                   </View>
                 </View>

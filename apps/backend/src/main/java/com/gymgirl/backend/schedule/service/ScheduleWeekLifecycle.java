@@ -35,11 +35,8 @@ public class ScheduleWeekLifecycle {
         if (!now.isBefore(at(weekStart.minusDays(1), LocalTime.of(21, 0)))) {
             return ScheduleWeekStatus.SCHEDULING;
         }
-        if (!now.isBefore(at(weekStart.minusDays(3), LocalTime.of(22, 0)))) {
-            return ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
-        }
         if (!now.isBefore(atStartOfDay(weekStart.minusWeeks(1)))) {
-            return ScheduleWeekStatus.PT_AVAILABILITY_OPEN;
+            return ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
         }
         return ScheduleWeekStatus.PLANNED;
     }

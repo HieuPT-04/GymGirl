@@ -2,7 +2,7 @@ import type { BookingStatus, CoachEmploymentType, PackageStatus, PackageType } f
 
 export type { BookingStatus, PackageStatus, PackageType } from './domain/contracts';
 
-export type SlotStatus = 'available' | 'busy' | 'full';
+export type SlotStatus = 'available' | 'busy' | 'full' | 'unavailable';
 
 export type PtScheduleStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'PUBLISHED' | 'CANCELLED';
 export type PtEmploymentType = CoachEmploymentType;
