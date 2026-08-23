@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Table(name = "user_devices")
 @Getter
 @Setter
 @NoArgsConstructor

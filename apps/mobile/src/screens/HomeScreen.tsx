@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BrandMark, FadeUp, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
 import { ScheduleBooking } from '../data';
@@ -41,6 +42,12 @@ export function HomeScreen({
   const canBook = hasPackage && availableToBook > 0;
   const activity = weeklyActivity ?? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((label) => ({ label, status: 'none' as const }));
   const weeklyCompleted = activity.filter((day) => day.status === 'complete').length;
+  const [greeting, setGreeting] = useState(() => getGreeting());
+
+  useEffect(() => {
+    const interval = setInterval(() => setGreeting(getGreeting()), 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <ScrollView
@@ -52,7 +59,7 @@ export function HomeScreen({
           <BrandMark />
           <View>
             <Text style={styles.eyebrow}>WOMEN GYM</Text>
-            <Text style={styles.greeting}>Chào buổi sáng, {customerName}</Text>
+            <Text style={styles.greeting}>{greeting}, {customerName}</Text>
           </View>
         </View>
         <PressScale onPress={onOpenNotifications} style={styles.notification}>
@@ -82,12 +89,14 @@ export function HomeScreen({
 
       <FadeUp delay={120} style={styles.packageCard}>
         <View style={styles.packageTop}>
-          <View>
+          <View style={styles.packageCopy}>
             <Text style={styles.packageLabel}>GÓI HIỆN TẠI</Text>
             <Text style={styles.packageName}>{resolvedPackageName.toUpperCase()}</Text>
             <Text style={styles.packageDesc}>{hasPackage ? `${safeTotalSessions} buổi · ` : ''}{resolvedPackageDescription}</Text>
           </View>
-          <Text style={styles.packageCode}>{resolvedPackageCode}</Text>
+          <Text style={styles.packageCode} numberOfLines={2}>
+            {resolvedPackageCode}
+          </Text>
         </View>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
@@ -187,6 +196,14 @@ export function HomeScreen({
       </FadeUp>
     </ScrollView>
   );
+}
+
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Chào buổi sáng';
+  if (hour < 13) return 'Chào buổi trưa';
+  if (hour < 18) return 'Chào buổi chiều';
+  return 'Chào buổi tối';
 }
 
 const styles = StyleSheet.create({
@@ -394,7 +411,12 @@ const styles = StyleSheet.create({
   packageTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: 12,
+  },
+  packageCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   packageLabel: {
     color: colors.berry,
@@ -406,7 +428,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 20,
+    lineHeight: 25,
     marginTop: 5,
+    flexShrink: 1,
   },
   packageDesc: {
     color: colors.muted,
@@ -419,8 +443,10 @@ const styles = StyleSheet.create({
     color: colors.berry,
     fontFamily: fonts.bold,
     fontSize: 9,
+    lineHeight: 12,
     textAlign: 'right',
-    maxWidth: 92,
+    flexShrink: 1,
+    maxWidth: 74,
   },
   statsGrid: {
     flexDirection: 'row',

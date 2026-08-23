@@ -1,20 +1,20 @@
 import { useEffect, useState } from "react";
+import { configureNotifications } from "./src/services/firebaseNotificationService";
 import {
-  configureNotifications,
-  getPushDeviceToken,
-} from "./src/services/firebaseNotificationService";
-import { registerDevice, deregisterDevice } from "./src/services/api/deviceApi";
+  SafeAreaProvider,
+  SafeAreaView,
+} from "react-native-safe-area-context";
 import {
   ActivityIndicator,
   Alert,
   Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar as NativeStatusBar,
   StyleSheet,
   Text,
   View,
+  LogBox,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -26,18 +26,17 @@ import {
 } from "@expo-google-fonts/inter";
 import { NavGlyph, PressScale } from "./src/components/Primitives";
 import {
-  HistoryBooking,
   FinalAssessment,
-  ClassSessionHistory,
-  PtEmploymentChangeRequest,
-  PtEmploymentType,
-  PtScheduleChangeRequest,
   PtWorkSchedule,
-  Measurement,
   ScheduleBooking,
   TrainingSlot,
   weekDays,
 } from "./src/data";
+import {
+  bookingFromApi,
+  packageTypeFromApi,
+  slotFromApi,
+} from "./src/mappers/bookingMapper";
 import { BookingScreen } from "./src/screens/BookingScreen";
 import { CustomerAccountScreen } from "./src/screens/CustomerAccountScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -53,370 +52,36 @@ import { OtpLoginScreen } from "./src/screens/OtpLoginScreen";
 import { ScheduleScreen } from "./src/screens/ScheduleScreen";
 import {
   AuthSession,
-  BackendBooking,
-  BackendCoach,
-  BackendCoachAssessmentQueueItem,
-  BackendCoachClass,
   BackendCoachTimeRange,
-  BackendCustomerProfile,
-  BackendFinalAssessment,
-  BackendNotification,
-  BackendScheduleSlot,
   backend,
   readSession,
   saveSession,
 } from "./src/services/backendApi";
 import { backendRoleFor } from "./src/domain/roles";
 import { colors, fonts, radii, shadow } from "./src/theme";
+import type { NotificationItem } from "./src/types/domain";
+import type { GlyphKey, Role, TabItem, TabKey } from "./src/types/navigation";
+import {
+  availabilityInstant,
+  daysFromWeekStart,
+  vietnamDateParts,
+  vietnamIsoDate,
+  vietnamTime,
+} from "./src/utils/dateTime";
+import { isBackendId } from "./src/utils/validators";
+import {
+  deregisterCachedPushToken,
+  usePushRegistration,
+} from "./src/hooks/usePushRegistration";
+import { tabForNotification } from "./src/services/notifications/notificationNavigationService";
+import { useCustomerData } from "./src/hooks/useCustomerData";
+import { usePtData } from "./src/hooks/usePtData";
+import { TopToast } from "./src/components/common/TopToast";
 
-type Role = "customer" | "pt";
+LogBox.ignoreAllLogs();
+
 type CustomerTabKey = "home" | "book" | "calendar" | "progress" | "account";
 type PtTabKey = "ptSchedule" | "ptClasses" | "ptAssessment" | "ptAccount";
-type TabKey = CustomerTabKey | PtTabKey;
-type GlyphKey = "home" | "book" | "calendar" | "progress";
-type TabItem = {
-  key: TabKey;
-  label: string;
-  glyph: GlyphKey;
-  activeKeys?: TabKey[];
-};
-type NotificationItem = {
-  id: string;
-  title: string;
-  body: string;
-  time: string;
-  unread?: boolean;
-};
-const packageTypeFromApi = (planCode: string): TrainingSlot["packageType"] => {
-  if (planCode === "GROUP_1_TO_5") return "GROUP_1_5";
-  if (planCode === "SMALL_GROUP_1_TO_2") return "SEMI_PRIVATE_1_2";
-  return "PRIVATE_1_1";
-};
-const capacityFromPlanCode = (planCode: string) => {
-  if (planCode === "GROUP_1_TO_5") return 5;
-  if (planCode === "SMALL_GROUP_1_TO_2") return 2;
-  return 1;
-};
-const vietnamDateParts = (value: string) => {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return { date: get("day"), month: get("month"), year: get("year") };
-};
-const vietnamTime = (value: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(value));
-const vietnamIsoDate = (value: string) => {
-  const parts = vietnamDateParts(value);
-  return `${parts.year}-${parts.month}-${parts.date}`;
-};
-const availabilityScheduleFromApi = (
-  ranges: Array<{ startsAt: string; endsAt: string; type: string }>,
-): PtWorkSchedule =>
-  ranges
-    .filter((range) => range.type === "AVAILABLE")
-    .reduce<PtWorkSchedule>((schedule, range) => {
-      const day = new Intl.DateTimeFormat("vi-VN", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        weekday: "long",
-      }).format(new Date(range.startsAt));
-      const label = `${vietnamTime(range.startsAt)} — ${vietnamTime(range.endsAt)}`;
-      schedule[day] = Array.from(
-        new Set([...(schedule[day] ?? []), label]),
-      ).sort();
-      return schedule;
-    }, {});
-const availabilityInstant = (fullDate: string, time: string) => {
-  const [day, month, year] = fullDate.split(".");
-  return new Date(`${year}-${month}-${day}T${time}:00+07:00`).toISOString();
-};
-const daysFromWeekStart = (weekStart: string) => {
-  const labels = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-  const fullLabels = [
-    "Thứ Hai",
-    "Thứ Ba",
-    "Thứ Tư",
-    "Thứ Năm",
-    "Thứ Sáu",
-    "Thứ Bảy",
-    "Chủ Nhật",
-  ];
-  const start = new Date(`${weekStart}T12:00:00+07:00`);
-  return labels.map((label, index) => {
-    const date = new Date(start.getTime() + index * 24 * 60 * 60 * 1000);
-    const parts = vietnamDateParts(date.toISOString());
-    const isoDate = `${parts.year}-${parts.month}-${parts.date}`;
-    return {
-      id: `day-${isoDate}`,
-      label,
-      fullLabel: fullLabels[index],
-      date: parts.date,
-      fullDate: `${parts.date}.${parts.month}.${parts.year}`,
-    };
-  });
-};
-const bookingFromApi = (booking: BackendBooking): ScheduleBooking => {
-  const date = vietnamDateParts(booking.startsAt);
-  const start = vietnamTime(booking.startsAt);
-  const end = vietnamTime(booking.endsAt);
-  const rawStatus = booking.status;
-  const hasAssignedClass = Boolean(booking.classSessionId);
-  return {
-    id: booking.id,
-    classSessionId: booking.classSessionId ?? undefined,
-    customerName: "Tôi",
-    slotId: booking.startsAt,
-    date: date.date,
-    fullDate: `${date.date}.${date.month}.${date.year}`,
-    month: `THÁNG ${Number(date.month)}`,
-    day: new Intl.DateTimeFormat("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      weekday: "long",
-    }).format(new Date(booking.startsAt)),
-    time: `${start} — ${end}`,
-    room: hasAssignedClass ? "PT đã được phân" : "Đang sắp xếp PT",
-    coach: booking.coachName
-      ? `PT ${booking.coachName}`
-      : hasAssignedClass
-        ? "Đang cập nhật thông tin PT"
-        : "PT sẽ được thông báo",
-    status: hasAssignedClass ? "Đã xác nhận" : "Đã đăng ký",
-    rawStatus,
-    packageType: packageTypeFromApi(booking.planCode),
-    packageImpact: "Dữ liệu đồng bộ từ hệ thống",
-    checkInWindow: `${start} — ${end}`,
-  };
-};
-const coachClassBookingsFromApi = (
-  coachClass: BackendCoachClass,
-): ScheduleBooking[] => {
-  const date = vietnamDateParts(coachClass.startsAt);
-  const start = vietnamTime(coachClass.startsAt);
-  const end = vietnamTime(coachClass.endsAt);
-  return coachClass.bookings.map((booking) => ({
-    id: booking.id,
-    classSessionId: coachClass.id,
-    customerName: booking.customerName,
-    slotId: coachClass.startsAt,
-    date: date.date,
-    fullDate: `${date.date}.${date.month}.${date.year}`,
-    month: `THÁNG ${Number(date.month)}`,
-    day: new Intl.DateTimeFormat("vi-VN", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      weekday: "long",
-    }).format(new Date(coachClass.startsAt)),
-    time: `${start} — ${end}`,
-    room: "Lớp đã được phân",
-    coach: "PT đang đăng nhập",
-    status: "Đã xác nhận",
-    rawStatus: booking.status,
-    packageType: packageTypeFromApi(coachClass.planCode),
-    packageImpact: "Dữ liệu lớp đồng bộ từ hệ thống",
-    checkInWindow: `${start} — ${end}`,
-  }));
-};
-const finalAssessmentFromApi = (
-  item: BackendCoachAssessmentQueueItem,
-): FinalAssessment => {
-  const initial = item.customerPackage.initialMeasurement;
-  const finalMeasurement = item.assessment?.finalMeasurement;
-  return {
-    id: item.customerPackage.id,
-    customerName: item.customerName,
-    initials: item.customerName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .slice(-2)
-      .join("")
-      .toUpperCase(),
-    packageName: item.customerPackage.planName,
-    totalSessions: item.customerPackage.totalSessions,
-    status:
-      item.assessment?.status === "APPROVED"
-        ? "COMPLETED"
-        : item.assessment?.status === "SUBMITTED"
-          ? "SUBMITTED"
-          : "AWAITING_ASSESSMENT",
-    initial: {
-      weight: Number(initial?.weightKg ?? 0),
-      bodyFat: Number(initial?.bodyFatPercentage ?? 0),
-      muscle: Number(initial?.muscleMassKg ?? 0),
-      chest: Number(initial?.bustCm ?? 0),
-      waist: Number(initial?.waistCm ?? 0),
-      hip: Number(initial?.hipCm ?? 0),
-      height: Number(initial?.heightCm ?? 0),
-    },
-    final: finalMeasurement
-      ? {
-          weight: Number(finalMeasurement.weightKg ?? 0),
-          bodyFat: Number(finalMeasurement.bodyFatPercentage ?? 0),
-          muscle: Number(finalMeasurement.muscleMassKg ?? 0),
-          chest: Number(finalMeasurement.bustCm ?? 0),
-          waist: Number(finalMeasurement.waistCm ?? 0),
-          hip: Number(finalMeasurement.hipCm ?? 0),
-        }
-      : undefined,
-    completedAt: item.assessment?.submittedAt ?? undefined,
-  };
-};
-const customerAssessmentFromApi = (
-  profile: BackendCustomerProfile,
-  assessment: BackendFinalAssessment,
-): FinalAssessment | undefined => {
-  if (!assessment?.finalMeasurement) return undefined;
-  const customerPackage = profile.packageHistory.find(
-    (item) => item.id === assessment.customerPackageId,
-  );
-  const initial = assessment.initialMeasurement;
-  const finalMeasurement = assessment.finalMeasurement;
-  return {
-    id: assessment.id,
-    customerName: profile.customer.fullName,
-    initials: profile.customer.fullName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .slice(-2)
-      .join("")
-      .toUpperCase(),
-    packageName: customerPackage?.planName ?? "Gói tập",
-    totalSessions: customerPackage?.totalSessions ?? 0,
-    status: "COMPLETED",
-    initial: {
-      weight: Number(initial.weightKg ?? 0),
-      bodyFat: Number(initial.bodyFatPercentage ?? 0),
-      muscle: Number(initial.muscleMassKg ?? 0),
-      chest: Number(initial.bustCm ?? 0),
-      waist: Number(initial.waistCm ?? 0),
-      hip: Number(initial.hipCm ?? 0),
-      height: Number(initial.heightCm ?? 0),
-    },
-    final: {
-      weight: Number(finalMeasurement.weightKg ?? 0),
-      bodyFat: Number(finalMeasurement.bodyFatPercentage ?? 0),
-      muscle: Number(finalMeasurement.muscleMassKg ?? 0),
-      chest: Number(finalMeasurement.bustCm ?? 0),
-      waist: Number(finalMeasurement.waistCm ?? 0),
-      hip: Number(finalMeasurement.hipCm ?? 0),
-    },
-    completedAt: assessment.submittedAt ?? "Đã duyệt",
-  };
-};
-const customerAssessmentHistoryFromApi = (
-  profile: BackendCustomerProfile,
-): FinalAssessment[] =>
-  (profile.finalAssessments ?? [])
-    .slice()
-    .sort((left, right) =>
-      (right.submittedAt ?? "").localeCompare(left.submittedAt ?? ""),
-    )
-    .map((assessment) => customerAssessmentFromApi(profile, assessment))
-    .filter((assessment): assessment is FinalAssessment => Boolean(assessment));
-const customerFinalAssessmentFromApi = (
-  profile: BackendCustomerProfile,
-): FinalAssessment | undefined => {
-  const displayedPackageId =
-    profile.currentPackage?.id ?? profile.packageHistory[0]?.id;
-  const assessment = profile.finalAssessments?.find(
-    (item) => item.customerPackageId === displayedPackageId,
-  );
-  return assessment
-    ? customerAssessmentFromApi(profile, assessment)
-    : undefined;
-};
-const measurementHistoryFromApi = (
-  profile: BackendCustomerProfile,
-): Measurement[] => {
-  const customerPackage = profile.currentPackage ?? profile.packageHistory[0];
-  if (!customerPackage?.initialMeasurement) return [];
-  const assessment = profile.finalAssessments?.find(
-    (item) => item.customerPackageId === customerPackage.id,
-  );
-  const formatDate = (value?: string | null) => {
-    if (!value) return "Ngày bắt đầu";
-    const parts = vietnamDateParts(value);
-    return `${parts.date}.${parts.month}.${parts.year}`;
-  };
-  const result: Measurement[] = [
-    {
-      id: `${customerPackage.id}-initial`,
-      date: formatDate(
-        customerPackage.activatedAt ?? customerPackage.createdAt,
-      ),
-      weight: `${Number(customerPackage.initialMeasurement.weightKg ?? 0)} kg`,
-      waist: `${Number(customerPackage.initialMeasurement.waistCm ?? 0)} cm`,
-      session: "Bắt đầu",
-    },
-  ];
-  if (assessment?.finalMeasurement) {
-    result.unshift({
-      id: `${customerPackage.id}-final`,
-      date: formatDate(assessment.reviewedAt ?? assessment.submittedAt),
-      weight: `${Number(assessment.finalMeasurement.weightKg ?? 0)} kg`,
-      waist: `${Number(assessment.finalMeasurement.waistCm ?? 0)} cm`,
-      session: `Sau ${customerPackage.totalSessions} buổi`,
-    });
-  }
-  return result;
-};
-const slotFromApi = (
-  slot: BackendScheduleSlot,
-  planCode: string,
-): TrainingSlot => {
-  const date = vietnamDateParts(slot.startsAt);
-  const total = capacityFromPlanCode(planCode);
-  const selectable =
-    !slot.registrationLocked &&
-    ["BOOKING_OPEN", "AVAILABLE"].includes(slot.state);
-  const available = selectable
-    ? Math.max(0, slot.remainingCapacity ?? total)
-    : 0;
-  const availabilityRatio = total ? available / total : 0;
-  return {
-    id: slot.startsAt,
-    fullDate: `${date.date}.${date.month}.${date.year}`,
-    time: vietnamTime(slot.startsAt),
-    endTime: vietnamTime(slot.endsAt),
-    available,
-    total,
-    status:
-      available === 0
-        ? "full"
-        : availabilityRatio <= 0.4
-          ? "busy"
-          : "available",
-    note: slot.message,
-    packageType: packageTypeFromApi(planCode),
-    bookingStatus: slot.bookingStatus,
-  };
-};
-const notificationFromApi = (
-  notification: BackendNotification,
-): NotificationItem => ({
-  id: notification.id,
-  title: notification.title,
-  body: notification.body,
-  time: new Intl.DateTimeFormat("vi-VN", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(notification.createdAt)),
-  unread: !notification.readAt,
-});
-const isBackendId = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
 
 const customerTabs: TabItem[] = [
   { key: "home", label: "Trang chủ", glyph: "home" },
@@ -437,7 +102,7 @@ const ptTabs: TabItem[] = [
   { key: "ptAccount", label: "Tài khoản", glyph: "book" },
 ];
 
-export default function App() {
+function AppContent() {
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -450,28 +115,27 @@ export default function App() {
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
   const [apiSession, setApiSession] = useState<AuthSession | null>(null);
   const [checkingSavedRole, setCheckingSavedRole] = useState(false);
-  const [apiSyncing, setApiSyncing] = useState(false);
-  const [apiSyncError, setApiSyncError] = useState<string | null>(null);
   const [syncNonce, setSyncNonce] = useState(0);
-  const [customerProfile, setCustomerProfile] =
-    useState<BackendCustomerProfile | null>(null);
-  const [ptEmploymentType, setPtEmploymentType] =
-    useState<PtEmploymentType>("PART_TIME");
-  const [ptEmploymentRequest, setPtEmploymentRequest] =
-    useState<PtEmploymentChangeRequest | null>(null);
-  const [ptScheduleRequest, setPtScheduleRequest] =
-    useState<PtScheduleChangeRequest | null>(null);
-  const [ptPartTimeSchedule, setPtPartTimeSchedule] = useState<PtWorkSchedule>(
-    {},
-  );
-  const [ptAvailabilityRanges, setPtAvailabilityRanges] = useState<
-    BackendCoachTimeRange[]
-  >([]);
+  const customerData = useCustomerData(apiSession, role, syncNonce);
+  const ptData = usePtData(apiSession, role, syncNonce);
+  const apiSyncing = customerData.syncing || ptData.syncing;
+  const apiSyncError = customerData.syncError ?? ptData.syncError;
+  const customerProfile = customerData.profile;
+  const ptEmploymentType = ptData.employmentType;
+  const ptEmploymentRequest = ptData.employmentRequest;
+  const setPtEmploymentRequest = ptData.setEmploymentRequest;
+  const ptScheduleRequest = ptData.scheduleRequest;
+  const setPtScheduleRequest = ptData.setScheduleRequest;
+  const ptPartTimeSchedule = ptData.partTimeSchedule;
+  const setPtPartTimeSchedule = ptData.setPartTimeSchedule;
+  const ptAvailabilityRanges = ptData.availabilityRanges;
+  const setPtAvailabilityRanges = ptData.setAvailabilityRanges;
   const [ptFullTimeUnavailable, setPtFullTimeUnavailable] =
     useState<PtWorkSchedule>({});
   const [week, setWeek] = useState("Tuần này");
-  const [bookingDays, setBookingDays] = useState(weekDays);
-  const [ptScheduleDays, setPtScheduleDays] = useState(weekDays);
+  const bookingDays = customerData.bookingDays;
+  const setBookingDays = customerData.setBookingDays;
+  const ptScheduleDays = ptData.scheduleDays;
   const [selectedDay, setSelectedDay] = useState("wed");
   const [selectedSlot, setSelectedSlot] = useState<TrainingSlot | null>(null);
   const [scheduleMode, setScheduleMode] = useState("Sắp tới");
@@ -489,33 +153,35 @@ export default function App() {
     useState<ScheduleBooking | null>(null);
   const [rescheduleTarget, setRescheduleTarget] =
     useState<ScheduleBooking | null>(null);
-  const [slots, setSlots] = useState<TrainingSlot[]>([]);
-  const [upcoming, setUpcoming] = useState<ScheduleBooking[]>([]);
-  const [ptAssignedBookings, setPtAssignedBookings] = useState<
-    ScheduleBooking[]
-  >([]);
-  const [ptBackendHistory, setPtBackendHistory] = useState<
-    ClassSessionHistory[]
-  >([]);
-  const [ptProfile, setPtProfile] = useState<BackendCoach | null>(null);
-  const [history, setHistory] = useState<HistoryBooking[]>([]);
-  const [cancelledBookings, setCancelledBookings] = useState<HistoryBooking[]>(
-    [],
-  );
-  const [noShowBookings, setNoShowBookings] = useState<HistoryBooking[]>([]);
-  const [measurements, setMeasurements] = useState<Measurement[]>([]);
-  const [assessments, setAssessments] = useState<FinalAssessment[]>([]);
+  const slots = customerData.slots;
+  const setSlots = customerData.setSlots;
+  const upcoming = customerData.upcoming;
+  const setUpcoming = customerData.setUpcoming;
+  const ptAssignedBookings = ptData.assignedBookings;
+  const setPtAssignedBookings = ptData.setAssignedBookings;
+  const ptBackendHistory = ptData.classHistory;
+  const setPtBackendHistory = ptData.setClassHistory;
+  const ptProfile = ptData.profile;
+  const history = customerData.history;
+  const cancelledBookings = customerData.cancelledBookings;
+  const setCancelledBookings = customerData.setCancelledBookings;
+  const noShowBookings = customerData.noShowBookings;
+  const measurements = customerData.measurements;
+  const assessments = ptData.assessments;
+  const setAssessments = ptData.setAssessments;
   const [selectedAssessment, setSelectedAssessment] =
     useState<FinalAssessment | null>(null);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const notifications = role === "pt" ? ptData.notifications : customerData.notifications;
+  const setNotifications = role === "pt" ? ptData.setNotifications : customerData.setNotifications;
   const [bookingActionPending, setBookingActionPending] = useState(false);
+
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+
+  usePushRegistration(apiSession);
   const usingCustomerBackend = Boolean(apiSession && role === "customer");
-  const currentAssessment = customerProfile
-    ? customerFinalAssessmentFromApi(customerProfile)
-    : undefined;
-  const assessmentHistory = customerProfile
-    ? customerAssessmentHistoryFromApi(customerProfile)
-    : [];
+  const currentAssessment = customerData.currentAssessment;
+  const assessmentHistory = customerData.assessments;
   const modalAssessment = selectedAssessment ?? currentAssessment;
   const backendPackage = customerProfile?.currentPackage ?? null;
   const totalSessions = backendPackage?.totalSessions ?? 0;
@@ -524,275 +190,22 @@ export default function App() {
 
   useEffect(() => {
     readSession().then(setApiSession);
+
+    const originalWarn = console.warn;
+    console.warn = (...args: any[]) => {
+      const msg = typeof args[0] === "string" ? args[0] : "Warning occurred";
+      setToastMessage(msg);
+      setToastVisible(true);
+      originalWarn(...args);
+    };
+    return () => {
+      console.warn = originalWarn;
+    };
   }, []);
 
   useEffect(() => {
     void configureNotifications();
   }, []);
-
-  useEffect(() => {
-    if (!apiSession || role !== "customer") return;
-    setApiSyncing(true);
-    setApiSyncError(null);
-    setCustomerProfile(null);
-    setSlots([]);
-    setUpcoming([]);
-    setHistory([]);
-    setCancelledBookings([]);
-    setNoShowBookings([]);
-    setMeasurements([]);
-    setNotifications([]);
-    Promise.all([
-      backend.customerProfile(apiSession),
-      backend.schedule("current", apiSession),
-      backend.bookings(apiSession),
-      backend.notifications(apiSession),
-    ])
-      .then(([profile, schedule, bookings, remoteNotifications]) => {
-        const days = daysFromWeekStart(schedule.weekStart);
-        const currentPackageBookings = profile.currentPackage
-          ? bookings.filter(
-              (booking) =>
-                booking.customerPackageId === profile.currentPackage?.id,
-            )
-          : [];
-        setCustomerProfile(profile);
-        setMeasurements(measurementHistoryFromApi(profile));
-        setSlots(
-          schedule.slots.map((slot) => slotFromApi(slot, schedule.planCode)),
-        );
-        setBookingDays(days);
-        setSelectedDay((current) =>
-          days.some((day) => day.id === current) ? current : days[0].id,
-        );
-        setNotifications(remoteNotifications.map(notificationFromApi));
-        setUpcoming(
-          currentPackageBookings
-            .filter((booking) =>
-              ["REGISTERED", "ASSIGNED", "CHECKED_IN"].includes(booking.status),
-            )
-            .map(bookingFromApi),
-        );
-        setHistory(
-          currentPackageBookings
-            .filter((booking) => booking.status === "COMPLETED")
-            .map((booking) => {
-              const date = vietnamDateParts(booking.startsAt);
-              return {
-                id: booking.id,
-                date: `${date.date}.${date.month}.${date.year}`,
-                time: vietnamTime(booking.startsAt),
-                result: "Hoàn thành",
-                note: "Đồng bộ từ hệ thống",
-              };
-            }),
-        );
-        setCancelledBookings(
-          currentPackageBookings
-            .filter((booking) => booking.status === "CANCELLED")
-            .map((booking) => {
-              const date = vietnamDateParts(booking.startsAt);
-              return {
-                id: booking.id,
-                date: `${date.date}.${date.month}.${date.year}`,
-                time: vietnamTime(booking.startsAt),
-                result: "Đã hủy",
-                note: "Đồng bộ từ hệ thống",
-              };
-            }),
-        );
-        setNoShowBookings(
-          currentPackageBookings
-            .filter((booking) => booking.status === "NO_SHOW")
-            .map((booking) => {
-              const date = vietnamDateParts(booking.startsAt);
-              return {
-                id: booking.id,
-                date: `${date.date}.${date.month}.${date.year}`,
-                time: vietnamTime(booking.startsAt),
-                result: "Không đến",
-                note: "Đồng bộ từ hệ thống",
-              };
-            }),
-        );
-      })
-      .catch((error) => {
-        const message =
-          error instanceof Error ? error.message : "Vui lòng tải lại.";
-        setApiSyncError(message);
-        setNotifications([
-          {
-            id: `sync-error-${Date.now()}`,
-            title: "Chưa đồng bộ được dữ liệu",
-            body: message,
-            time: "Vừa xong",
-            unread: true,
-          },
-        ]);
-      })
-      .finally(() => setApiSyncing(false));
-  }, [apiSession, role, syncNonce]);
-
-  useEffect(() => {
-    if (!apiSession || role !== "pt") return;
-    setApiSyncing(true);
-    setApiSyncError(null);
-    setPtAssignedBookings([]);
-    setPtBackendHistory([]);
-    setPtProfile(null);
-    setPtAvailabilityRanges([]);
-    setAssessments([]);
-    setNotifications([]);
-    const now = Date.now();
-    const from = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const to = new Date(now + 21 * 24 * 60 * 60 * 1000).toISOString();
-    Promise.all([
-      backend.coachClasses(from, to, apiSession),
-      backend.coachFinalAssessments(apiSession),
-      backend.coachProfile(apiSession),
-      backend.coachChangeRequests(apiSession),
-      backend.notifications(apiSession),
-    ])
-      .then(
-        async ([
-          classes,
-          assessmentQueue,
-          coach,
-          changeRequests,
-          remoteNotifications,
-        ]) => {
-          const [ranges, scheduleWeeks] = await Promise.all([
-            backend.coachSchedule(coach.id, from, to, apiSession),
-            backend.currentScheduleWeeks(coach.branchId, apiSession),
-          ]);
-          const targetWeek = scheduleWeeks.next ?? scheduleWeeks.current;
-          if (targetWeek)
-            setPtScheduleDays(daysFromWeekStart(targetWeek.weekStart));
-          setPtProfile(coach);
-          setNotifications(remoteNotifications.map(notificationFromApi));
-          setPtEmploymentType(coach.employmentType);
-          const pendingEmployment = changeRequests.find(
-            (item) =>
-              item.status === "PENDING" && item.type === "EMPLOYMENT_TYPE",
-          );
-          const pendingLeave = changeRequests.find(
-            (item) => item.status === "PENDING" && item.type === "LEAVE",
-          );
-          setPtEmploymentRequest(
-            pendingEmployment?.targetEmploymentType
-              ? {
-                  target: pendingEmployment.targetEmploymentType,
-                  status: "PENDING",
-                }
-              : null,
-          );
-          setPtScheduleRequest(
-            pendingLeave
-              ? {
-                  id: pendingLeave.id,
-                  type: "SHIFT_CHANGE",
-                  day: pendingLeave.startsAt
-                    ? new Intl.DateTimeFormat("vi-VN", {
-                        timeZone: "Asia/Ho_Chi_Minh",
-                        weekday: "long",
-                      }).format(new Date(pendingLeave.startsAt))
-                    : "Ngày nghỉ",
-                  slots:
-                    pendingLeave.startsAt && pendingLeave.endsAt
-                      ? [
-                          `${vietnamTime(pendingLeave.startsAt)} — ${vietnamTime(pendingLeave.endsAt)}`,
-                        ]
-                      : [],
-                  status: "PENDING",
-                }
-              : null,
-          );
-          if (coach.employmentType === "PART_TIME") {
-            const targetWeekRanges = targetWeek
-              ? ranges.filter((range) => {
-                  const date = vietnamIsoDate(range.startsAt);
-                  return (
-                    date >= targetWeek.weekStart && date <= targetWeek.weekEnd
-                  );
-                })
-              : [];
-            setPtAvailabilityRanges(
-              targetWeekRanges.filter((range) => range.type === "AVAILABLE"),
-            );
-            setPtPartTimeSchedule(
-              availabilityScheduleFromApi(targetWeekRanges),
-            );
-          } else {
-            setPtAvailabilityRanges([]);
-            setPtPartTimeSchedule({});
-          }
-          const activeClasses = classes.filter((item) =>
-            ["DRAFT", "PUBLISHED", "IN_PROGRESS"].includes(item.status),
-          );
-          setPtAssignedBookings(
-            activeClasses
-              .flatMap(coachClassBookingsFromApi)
-              .filter(
-                (booking) =>
-                  !["CANCELLED", "COMPLETED"].includes(booking.rawStatus),
-              ),
-          );
-          setPtBackendHistory(
-            classes
-              .filter((item) => item.status === "CLOSED")
-              .map((item) => {
-                const bookings = coachClassBookingsFromApi(item);
-                return {
-                  id: item.id,
-                  date:
-                    bookings[0]?.fullDate ??
-                    vietnamDateParts(item.startsAt).date,
-                  time: `${vietnamTime(item.startsAt)} — ${vietnamTime(item.endsAt)}`,
-                  packageName:
-                    item.planCode === "GROUP_1_TO_5"
-                      ? "Gói nhóm 1:5"
-                      : item.planCode === "SMALL_GROUP_1_TO_2"
-                        ? "Gói nhóm nhỏ 1:2"
-                        : "Gói cá nhân 1:1",
-                  coach: "PT đang đăng nhập",
-                  attended: item.bookings.filter(
-                    (booking) => booking.status === "COMPLETED",
-                  ).length,
-                  noShow: item.bookings.filter(
-                    (booking) => booking.status === "NO_SHOW",
-                  ).length,
-                  note: "Kết quả đã được chốt và lưu trên hệ thống.",
-                  completedAt: "Đã chốt",
-                  members: item.bookings.map((booking) => ({
-                    id: booking.id,
-                    name: booking.customerName,
-                    status:
-                      booking.status === "NO_SHOW"
-                        ? ("NO_SHOW" as const)
-                        : ("CHECKED_IN" as const),
-                  })),
-                };
-              }),
-          );
-          setAssessments(assessmentQueue.map(finalAssessmentFromApi));
-        },
-      )
-      .catch((error) => {
-        const message =
-          error instanceof Error ? error.message : "Vui lòng thử lại.";
-        setApiSyncError(message);
-        setNotifications([
-          {
-            id: `sync-error-${Date.now()}`,
-            title: "Chưa tải được dữ liệu PT",
-            body: message,
-            time: "Vừa xong",
-            unread: true,
-          },
-        ]);
-      })
-      .finally(() => setApiSyncing(false));
-  }, [apiSession, role, syncNonce]);
 
   useEffect(() => {
     console.log("fontsLoaded:", fontsLoaded);
@@ -1026,12 +439,7 @@ export default function App() {
 
     try {
       if (currentSession) {
-        const push = await getPushDeviceToken();
-
-        if (push) {
-          await deregisterDevice(push.token, currentSession);
-        }
-
+        await deregisterCachedPushToken(currentSession);
         await backend.logout(currentSession.refreshToken, currentSession);
       }
     } catch {
@@ -1039,8 +447,6 @@ export default function App() {
     } finally {
       await saveSession(null);
       setApiSession(null);
-      setApiSyncError(null);
-      setCustomerProfile(null);
       setRole(null);
       setPendingRole(null);
       setModalMode(null);
@@ -1070,8 +476,6 @@ export default function App() {
               }
               await saveSession(null);
               setApiSession(null);
-              setApiSyncError(null);
-              setCustomerProfile(null);
               setRole(null);
               setPendingRole(null);
               setModalMode(null);
@@ -1099,7 +503,6 @@ export default function App() {
         );
         return;
       }
-      setApiSyncError(null);
       setRole(nextRole);
       setActiveTab(nextRole === "customer" ? "home" : "ptSchedule");
     } catch {
@@ -1366,19 +769,6 @@ export default function App() {
                   }
                   await saveSession(session);
 
-                  try {
-                    const push = await getPushDeviceToken();
-
-                    if (push) {
-                      await registerDevice(push.token, push.platform, session);
-
-                      console.log("FCM device registered:", push.token);
-                    }
-                  } catch (error) {
-                    console.warn("Push registration failed:", error);
-                  }
-
-                  setApiSyncing(true);
                   setApiSession(session);
                   setRole(selectedRole);
                   setActiveTab(
@@ -1834,6 +1224,13 @@ export default function App() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
+      <TopToast
+        visible={toastVisible}
+        type="warning"
+        message={toastMessage}
+        duration={3000}
+        onDismiss={() => setToastVisible(false)}
+      />
       <View style={styles.appFrame}>
         <View style={styles.ambientOne} />
         <View style={styles.ambientTwo} />
@@ -2253,6 +1650,14 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   loading: {
     flex: 1,
@@ -2642,3 +2047,5 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "-45deg" }],
   },
 });
+
+
