@@ -44,6 +44,13 @@ Chưa có role `MANAGER` riêng. Quyền Admin đa chi nhánh được kiểm so
 
 Vì vậy một Admin có thể được giới hạn theo chi nhánh; Admin có `VIEW_ALL_BRANCHES` mới xem toàn bộ chi nhánh.
 
+API quản trị nền tảng:
+
+- `POST /admin/branches`: tạo chi nhánh (cần `MANAGE_BRANCHES`).
+- `GET /admin/branches`: liệt kê chi nhánh trong phạm vi quyền.
+- `GET /admin/branches/{branchId}/operation-settings`: đọc cấu hình vận hành của chi nhánh.
+- `POST /admin/accounts`: tạo tài khoản Admin và gán quyền/branch access (cần `MANAGE_ADMINS`).
+
 ## 3. Đăng nhập OTP và phiên đăng nhập
 
 ### Luồng
