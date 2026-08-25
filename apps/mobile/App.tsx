@@ -49,6 +49,22 @@ import { ScheduleScreen } from './src/screens/ScheduleScreen';
 import { AuthSession, BackendBooking, BackendCoach, BackendCoachAssessmentQueueItem, BackendCoachClass, BackendCoachTimeRange, BackendCustomerProfile, BackendFinalAssessment, BackendNotification, BackendScheduleSlot, backend, readSession, saveSession } from './src/services/backendApi';
 import { backendRoleFor } from './src/domain/roles';
 import { colors, fonts, radii, shadow } from './src/theme';
+import {
+  MOCK_SESSION,
+  MOCK_CUSTOMER_PROFILE,
+  MOCK_SLOTS,
+  MOCK_UPCOMING,
+  MOCK_CUSTOMER_MEASUREMENTS,
+  MOCK_CUSTOMER_HISTORY,
+  MOCK_CUSTOMER_ASSESSMENTS,
+  MOCK_PT_PROFILE,
+  MOCK_PT_BOOKINGS,
+  MOCK_PT_HISTORY,
+  MOCK_PT_ASSESSMENTS,
+  MOCK_PT_SCHEDULE,
+} from './src/services/mockData';
+
+const USE_MOCK_MODE = process.env.EXPO_PUBLIC_USE_MOCK === 'true';
 
 type Role = 'customer' | 'pt';
 type CustomerTabKey = 'home' | 'book' | 'calendar' | 'progress' | 'account';
@@ -351,11 +367,15 @@ export default function App() {
   const packageStatus = backendPackage?.status ?? 'NO_PACKAGE';
 
   useEffect(() => {
+    if (USE_MOCK_MODE) {
+      setCheckingSavedRole(false);
+      return;
+    }
     readSession().then(setApiSession);
   }, []);
 
   useEffect(() => {
-    if (!apiSession || role !== 'customer') return;
+    if (USE_MOCK_MODE || !apiSession || role !== 'customer') return;
     setApiSyncing(true);
     setApiSyncError(null);
     setCustomerProfile(null);
@@ -383,9 +403,13 @@ export default function App() {
         setBookingDays(days);
         setSelectedDay((current) => days.some((day) => day.id === current) ? current : days[0].id);
         setNotifications(remoteNotifications.map(notificationFromApi));
-        setUpcoming(currentPackageBookings.filter((booking) => ['REGISTERED', 'ASSIGNED', 'CHECKED_IN'].includes(booking.status)).map(bookingFromApi));
+        const now = Date.now();
+        setUpcoming(currentPackageBookings
+          .filter((booking) => ['REGISTERED', 'ASSIGNED'].includes(booking.status))
+          .filter((booking) => new Date(booking.startsAt).getTime() > now)
+          .map(bookingFromApi));
         setHistory(currentPackageBookings.filter((booking) => booking.status === 'COMPLETED').map((booking) => { const date = vietnamDateParts(booking.startsAt); return { id: booking.id, date: `${date.date}.${date.month}.${date.year}`, time: vietnamTime(booking.startsAt), result: 'Hoàn thành', note: 'Đồng bộ từ hệ thống' }; }));
-        setCancelledBookings(currentPackageBookings.filter((booking) => booking.status === 'CANCELLED').map((booking) => { const date = vietnamDateParts(booking.startsAt); return { id: booking.id, date: `${date.date}.${date.month}.${date.year}`, time: vietnamTime(booking.startsAt), result: 'Đã hủy', note: 'Đồng bộ từ hệ thống' }; }));
+        setCancelledBookings(currentPackageBookings.filter((booking) => ['CANCELLED', 'EXPIRED'].includes(booking.status)).map((booking) => { const date = vietnamDateParts(booking.startsAt); return { id: booking.id, date: `${date.date}.${date.month}.${date.year}`, time: vietnamTime(booking.startsAt), result: booking.status === 'EXPIRED' ? 'Đã hết hạn' : 'Đã hủy', note: booking.status === 'EXPIRED' ? 'Ca đã qua nhưng chưa được phân PT' : 'Đồng bộ từ hệ thống' }; }));
         setNoShowBookings(currentPackageBookings.filter((booking) => booking.status === 'NO_SHOW').map((booking) => { const date = vietnamDateParts(booking.startsAt); return { id: booking.id, date: `${date.date}.${date.month}.${date.year}`, time: vietnamTime(booking.startsAt), result: 'Không đến', note: 'Đồng bộ từ hệ thống' }; }));
       })
       .catch((error) => {
@@ -397,7 +421,7 @@ export default function App() {
   }, [apiSession, role, syncNonce]);
 
   useEffect(() => {
-    if (!apiSession || role !== 'pt') return;
+    if (USE_MOCK_MODE || !apiSession || role !== 'pt') return;
     setApiSyncing(true);
     setApiSyncError(null);
     setPtAssignedBookings([]);
@@ -490,7 +514,7 @@ export default function App() {
     if (!selectedSlot || bookingActionPending) {
       return;
     }
-    if (!apiSession) {
+    if (!USE_MOCK_MODE && !apiSession) {
       Alert.alert('Phiên đăng nhập đã hết hạn', 'Vui lòng đăng nhập lại trước khi đăng ký lịch.');
       return;
     }
@@ -500,13 +524,25 @@ export default function App() {
     try {
       const [day, month, year] = selectedDayMeta.fullDate.split('.');
       const startsAt = selectedSlot.id.includes('T') ? selectedSlot.id : `${year}-${month}-${day}T${selectedSlot.time}:00+07:00`;
-      const created = rescheduleTarget
-        ? await backend.rescheduleBooking(rescheduleTarget.id, startsAt, apiSession)
-        : await backend.createBooking(startsAt, apiSession);
-      booking = {
-        ...bookingFromApi(created),
-        customerName: customerProfile?.customer.fullName ?? 'Khách hàng',
-      };
+      if (USE_MOCK_MODE) {
+        booking = {
+          id: rescheduleTarget?.id ?? `local-booking-${Date.now()}`,
+          customerName: customerProfile?.customer.fullName ?? 'Khách Demo',
+          slotId: selectedSlot.id,
+          date: selectedDayMeta.fullDate.slice(0, 2),
+          fullDate: selectedDayMeta.fullDate,
+          month: `THÁNG ${Number(month)}`,
+          day: selectedDayMeta.fullLabel,
+          time: `${selectedSlot.time} — ${selectedSlot.endTime}`,
+          room: 'Đang sắp xếp PT', coach: 'PT sẽ được thông báo', status: 'Đã đăng ký', rawStatus: 'REGISTERED',
+          packageType: selectedSlot.packageType, packageImpact: 'Sẽ trừ 1 buổi khi hoàn thành', checkInWindow: 'Có mặt trước giờ tập 15 phút',
+        };
+      } else {
+        const created = rescheduleTarget
+          ? await backend.rescheduleBooking(rescheduleTarget.id, startsAt, apiSession!)
+          : await backend.createBooking(startsAt, apiSession!);
+        booking = { ...bookingFromApi(created), customerName: customerProfile?.customer.fullName ?? 'Khách hàng' };
+      }
     } catch (error) {
       setNotifications((current) => [{ id: `booking-error-${Date.now()}`, title: 'Chưa thể đăng ký lịch', body: error instanceof Error ? error.message : 'Vui lòng thử lại sau.', time: 'Vừa xong', unread: true }, ...current]);
       setBookingActionPending(false);
@@ -540,6 +576,12 @@ export default function App() {
   const handleWeekChange = async (nextWeek: string) => {
     setWeek(nextWeek);
     setSelectedSlot(null);
+    if (USE_MOCK_MODE) {
+      setSlots(MOCK_SLOTS);
+      setBookingDays(weekDays);
+      setSelectedDay(weekDays[0].id);
+      return;
+    }
     if (!apiSession || role !== 'customer') return;
     try {
       const schedule = await backend.schedule(nextWeek === 'Tuần sau' ? 'next' : 'current', apiSession);
@@ -564,13 +606,13 @@ export default function App() {
 
   const handleConfirmCancel = async () => {
     if (selectedBooking && !bookingActionPending) {
-      if (!apiSession) {
+      if (!USE_MOCK_MODE && !apiSession) {
         Alert.alert('Phiên đăng nhập đã hết hạn', 'Vui lòng đăng nhập lại trước khi hủy lịch.');
         return;
       }
       setBookingActionPending(true);
       try {
-        await backend.cancelBooking(selectedBooking.id, apiSession);
+        if (!USE_MOCK_MODE) await backend.cancelBooking(selectedBooking.id, apiSession!);
       } catch (error) {
         setNotifications((current) => [{ id: `cancel-error-${Date.now()}`, title: 'Chưa thể hủy lịch', body: error instanceof Error ? error.message : 'Vui lòng thử lại sau.', time: 'Vừa xong', unread: true }, ...current]);
         setBookingActionPending(false);
@@ -600,7 +642,7 @@ export default function App() {
     const currentSession = apiSession;
     try {
       if (currentSession) {
-        await backend.logout(currentSession.refreshToken, currentSession);
+        if (!USE_MOCK_MODE) await backend.logout(currentSession.refreshToken, currentSession);
       }
     } catch {
       // Phiên cục bộ vẫn phải được xóa khi Backend đã hết hạn hoặc mất kết nối.
@@ -628,7 +670,7 @@ export default function App() {
             const currentSession = apiSession;
             void (async () => {
               try {
-                if (currentSession) await backend.logoutAll(currentSession);
+                if (!USE_MOCK_MODE && currentSession) await backend.logoutAll(currentSession);
               } catch (error) {
                 Alert.alert('Chưa thể đăng xuất', error instanceof Error ? error.message : 'Vui lòng thử lại.');
                 return;
@@ -648,32 +690,43 @@ export default function App() {
   };
 
   const handleRoleSelection = async (nextRole: 'customer' | 'pt') => {
-    if (!apiSession) {
-      setPendingRole(nextRole);
+    if (USE_MOCK_MODE) {
+      setApiSession(MOCK_SESSION);
+      setApiSyncError(null);
+      setApiSyncing(false);
+      setPendingRole(null);
+      if (nextRole === 'customer') {
+        setCustomerProfile(MOCK_CUSTOMER_PROFILE);
+        setSlots(MOCK_SLOTS);
+        setUpcoming(MOCK_UPCOMING);
+        setMeasurements(MOCK_CUSTOMER_MEASUREMENTS);
+        setHistory(MOCK_CUSTOMER_HISTORY);
+        setAssessments(MOCK_CUSTOMER_ASSESSMENTS);
+        setBookingDays(weekDays);
+        setSelectedDay(weekDays[0].id);
+        setActiveTab('home');
+      } else {
+        setPtProfile(MOCK_PT_PROFILE);
+        setPtAssignedBookings(MOCK_PT_BOOKINGS);
+        setPtBackendHistory(MOCK_PT_HISTORY);
+        setAssessments(MOCK_PT_ASSESSMENTS);
+        setPtPartTimeSchedule(MOCK_PT_SCHEDULE);
+        setPtEmploymentType('PART_TIME');
+        setPtScheduleDays(weekDays);
+        setActiveTab('ptSchedule');
+      }
+      setRole(nextRole);
       return;
     }
-
-    setCheckingSavedRole(true);
-    try {
-      const identity = await backend.me(apiSession);
-      const expectedRole = backendRoleFor(nextRole);
-      if (!identity.roles.includes(expectedRole)) {
-        Alert.alert(
-          'Vai trò không khớp',
-          `Số điện thoại này không có quyền ${nextRole === 'customer' ? 'Khách hàng' : 'PT'}. Quyền hiện có: ${identity.roles.join(', ') || 'chưa được cấp'}.`,
-        );
-        return;
-      }
-      setApiSyncError(null);
-      setRole(nextRole);
-      setActiveTab(nextRole === 'customer' ? 'home' : 'ptSchedule');
-    } catch {
+    // Do not silently reuse a persisted token when the user chooses a role.
+    // Role selection is the entry point, so always require phone + OTP again.
+    // This prevents opening the PT/customer workspace without an explicit login.
+    if (apiSession) {
       await saveSession(null);
       setApiSession(null);
-      setPendingRole(nextRole);
-    } finally {
-      setCheckingSavedRole(false);
+      setRole(null);
     }
+    setPendingRole(nextRole);
   };
 
   const handleOpenDetail = (booking: ScheduleBooking) => {
@@ -696,6 +749,17 @@ export default function App() {
   };
 
   const handleStartReschedule = async (booking: ScheduleBooking) => {
+    if (USE_MOCK_MODE) {
+      setSlots(MOCK_SLOTS);
+      setBookingDays(weekDays);
+      setRescheduleTarget(booking);
+      setSelectedBooking(null);
+      setSelectedSlot(null);
+      setSelectedDay(weekDays.find((item) => item.fullDate === booking.fullDate)?.id ?? weekDays[0].id);
+      setModalMode(null);
+      setActiveTab('book');
+      return;
+    }
     if (!apiSession) {
       Alert.alert('Phiên đăng nhập đã hết hạn', 'Vui lòng đăng nhập lại trước khi đổi lịch.');
       return;
@@ -759,12 +823,12 @@ export default function App() {
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    if (!apiSession) {
+    if (!USE_MOCK_MODE && !apiSession) {
       Alert.alert('Phiên đăng nhập đã hết hạn', 'Vui lòng đăng nhập lại để cập nhật thông báo.');
       return;
     }
     try {
-      await backend.markAllNotificationsRead(apiSession);
+      if (!USE_MOCK_MODE) await backend.markAllNotificationsRead(apiSession!);
       setNotifications((current) => current.map((item) => ({ ...item, unread: false })));
       setModalMode(null);
     } catch (error) {
@@ -774,12 +838,12 @@ export default function App() {
 
   const handlePtAttendance = async (bookingId: string, status: 'CHECKED_IN' | 'NO_SHOW') => {
     const booking = ptAssignedBookings.find((item) => item.id === bookingId);
-    if (!apiSession || !booking?.classSessionId) {
+    if ((!USE_MOCK_MODE && !apiSession) || !booking?.classSessionId) {
       Alert.alert('Chưa thể điểm danh', 'Lớp chưa có dữ liệu Backend hợp lệ.');
       return;
     }
     try {
-      await backend.recordAttendance(booking.classSessionId, bookingId, status, apiSession);
+      if (!USE_MOCK_MODE) await backend.recordAttendance(booking.classSessionId, bookingId, status, apiSession!);
     } catch (error) {
       Alert.alert('Chưa thể điểm danh', error instanceof Error ? error.message : 'Vui lòng thử lại.');
       return;
@@ -792,12 +856,12 @@ export default function App() {
     const checkedIn = classBookings.filter((booking) => booking.rawStatus === 'CHECKED_IN');
     const noShows = classBookings.filter((booking) => booking.rawStatus === 'NO_SHOW');
     const firstBooking = classBookings[0];
-    if (!apiSession || !firstBooking?.classSessionId) {
+    if ((!USE_MOCK_MODE && !apiSession) || !firstBooking?.classSessionId) {
       Alert.alert('Chưa thể chốt lớp', 'Lớp chưa có dữ liệu Backend hợp lệ.');
       return;
     }
     try {
-      await backend.closeClass(firstBooking.classSessionId, apiSession);
+      if (!USE_MOCK_MODE) await backend.closeClass(firstBooking.classSessionId, apiSession!);
     } catch (error) {
       Alert.alert('Chưa thể chốt lớp', error instanceof Error ? error.message : 'Vui lòng thử lại.');
       return;
