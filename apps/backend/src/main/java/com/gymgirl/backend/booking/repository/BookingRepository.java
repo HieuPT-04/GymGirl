@@ -23,6 +23,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     List<Booking> findAllByCustomerIdOrderByStartsAtDesc(UUID customerId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Booking> findAllByStatusAndClassSessionIdIsNullAndEndsAtLessThanEqualOrderByEndsAtAsc(
+            BookingStatus status,
+            Instant endsAt
+    );
+
     boolean existsByCustomerPackageIdAndStatusIn(
             UUID customerPackageId,
             Collection<BookingStatus> statuses

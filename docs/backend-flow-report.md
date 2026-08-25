@@ -217,6 +217,7 @@ Sau publish, capacity được khóa trong transaction để tránh hai khách c
 REGISTERED -> ASSIGNED -> CHECKED_IN -> COMPLETED
                          \-> NO_SHOW
 REGISTERED/ASSIGNED -> CANCELLED
+REGISTERED (chưa có lớp, ca đã kết thúc) -> EXPIRED
 ```
 
 - `REGISTERED`: khách đã chọn giờ, chưa được xếp lớp/PT.
@@ -225,6 +226,7 @@ REGISTERED/ASSIGNED -> CANCELLED
 - `NO_SHOW`: không đến, không trừ buổi.
 - `COMPLETED`: lớp đóng, đã trừ buổi.
 - `CANCELLED`: khách hủy hoặc booking cũ bị thay bằng lịch mới.
+- `EXPIRED`: scheduler tự đóng booking `REGISTERED` chưa được phân lớp/PT sau khi ca đã kết thúc; không trừ buổi.
 
 ### Hủy
 
@@ -353,6 +355,8 @@ Báo cáo gồm doanh thu, payment, số gói, lớp, capacity, check-in, no-sho
 ## 13. Dữ liệu lịch đã qua
 
 Backend **không xóa cứng** booking/lớp đã qua. `GET /me/bookings` hiện trả cả lịch sử; Mobile/Admin phải phân loại theo `startsAt` và `status` để đưa vào “Sắp tới”, “Đã hoàn thành”, “Đã hủy” hoặc “Không đến”.
+
+Scheduler `booking_expiration` chạy mỗi phút. Nó chỉ chuyển booking `REGISTERED` chưa có `classSessionId` và đã qua `endsAt` sang `EXPIRED`; booking đã phân PT không bị tự động đổi trạng thái vì PT vẫn phải điểm danh/chốt lớp.
 
 Đây là chủ ý để giữ tiến độ gói, session ledger, attendance, assessment và báo cáo. Lịch cũ có thể được archive sau này, nhưng không nên xóa booking/ledger gốc.
 
