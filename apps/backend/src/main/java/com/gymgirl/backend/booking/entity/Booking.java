@@ -97,6 +97,16 @@ public class Booking {
         this.updatedAt = now;
     }
 
+    public void expire(Instant now) {
+        if (status != BookingStatus.REGISTERED || classSessionId != null) {
+            throw new IllegalStateException(
+                    "Only unassigned registered booking can expire"
+            );
+        }
+        this.status = BookingStatus.EXPIRED;
+        this.updatedAt = now;
+    }
+
     public void recordAttendance(BookingStatus attendanceStatus, Instant now) {
         if (attendanceStatus != BookingStatus.CHECKED_IN
                 && attendanceStatus != BookingStatus.NO_SHOW) {

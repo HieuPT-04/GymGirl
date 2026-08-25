@@ -70,9 +70,11 @@ export function useCustomerData(
         setBookingDays(days);
         setSelectedDayFallback(days[0]?.id ?? null);
         setNotifications(remoteNotifications.map(notificationFromApi));
+        const now = Date.now();
         setUpcoming(
           currentPackageBookings
-            .filter((booking) => ["REGISTERED", "ASSIGNED", "CHECKED_IN"].includes(booking.status))
+            .filter((booking) => ["REGISTERED", "ASSIGNED"].includes(booking.status))
+            .filter((booking) => new Date(booking.startsAt).getTime() > now)
             .map(bookingFromApi),
         );
         setHistory(
@@ -82,8 +84,8 @@ export function useCustomerData(
         );
         setCancelledBookings(
           currentPackageBookings
-            .filter((booking) => booking.status === "CANCELLED")
-            .map((booking) => historyBookingFromApi(booking, "Đã hủy")),
+            .filter((booking) => ["CANCELLED", "EXPIRED"].includes(booking.status))
+            .map((booking) => historyBookingFromApi(booking, booking.status === "EXPIRED" ? "Đã hết hạn" : "Đã hủy")),
         );
         setNoShowBookings(
           currentPackageBookings
@@ -141,4 +143,3 @@ export function useCustomerData(
     setNotifications,
   };
 }
-

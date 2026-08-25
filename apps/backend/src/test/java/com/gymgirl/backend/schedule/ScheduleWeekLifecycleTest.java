@@ -18,8 +18,8 @@ class ScheduleWeekLifecycleTest {
     @Test
     void followsEveryBusinessBoundaryInVietnamTime() {
         assertStatus("2026-07-19T16:59:59Z", ScheduleWeekStatus.PLANNED);
-        assertStatus("2026-07-19T17:00:00Z", ScheduleWeekStatus.PT_AVAILABILITY_OPEN);
-        assertStatus("2026-07-24T14:59:59Z", ScheduleWeekStatus.PT_AVAILABILITY_OPEN);
+        assertStatus("2026-07-19T17:00:00Z", ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
+        assertStatus("2026-07-24T14:59:59Z", ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
         assertStatus("2026-07-24T15:00:00Z", ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
         assertStatus("2026-07-26T13:59:59Z", ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
         assertStatus("2026-07-26T14:00:00Z", ScheduleWeekStatus.SCHEDULING);
@@ -53,7 +53,7 @@ class ScheduleWeekLifecycleTest {
                 WEEK_START,
                 ScheduleWeekStatus.PLANNED,
                 sameMoment
-        )).isEqualTo(ScheduleWeekStatus.PT_AVAILABILITY_OPEN);
+        )).isEqualTo(ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
     }
 
     @Test

@@ -47,6 +47,7 @@ export const BOOKING_STATUSES = [
   'COMPLETED',
   'CANCELLED',
   'NO_SHOW',
+  'EXPIRED',
 ] as const;
 export type BookingStatus = typeof BOOKING_STATUSES[number];
 
@@ -448,12 +449,13 @@ export const PACKAGE_STATUS_TRANSITIONS: Record<PackageStatus, readonly PackageS
 export const CUSTOMER_PACKAGE_STATUS_TRANSITIONS = PACKAGE_STATUS_TRANSITIONS;
 
 export const BOOKING_STATUS_TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
-  REGISTERED: ['ASSIGNED', 'CANCELLED'],
+  REGISTERED: ['ASSIGNED', 'CANCELLED', 'EXPIRED'],
   ASSIGNED: ['REGISTERED', 'CHECKED_IN', 'NO_SHOW', 'CANCELLED'],
   CHECKED_IN: ['COMPLETED', 'NO_SHOW'],
   COMPLETED: ['CHECKED_IN'],
   CANCELLED: [],
   NO_SHOW: ['CHECKED_IN'],
+  EXPIRED: [],
 };
 
 export const CLASS_SESSION_STATUS_TRANSITIONS: Record<ClassSessionStatus, readonly ClassSessionStatus[]> = {
