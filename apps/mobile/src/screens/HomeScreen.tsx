@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BrandMark, FadeUp, PressScale, SectionTitle } from '../components/Primitives';
+import { BrandMark, FadeUp, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
 import { ScheduleBooking } from '../data';
 import { colors, fonts, radii, shadow } from '../theme';
 
@@ -13,7 +14,7 @@ export function HomeScreen({
   customerName = 'Bạn',
   packageName,
   packageDescription,
-  packageCode: _packageCode,
+  packageCode,
   totalSessions = 0,
   weeklyActivity,
 }: {
@@ -34,12 +35,19 @@ export function HomeScreen({
   const hasPackage = safeTotalSessions > 0;
   const resolvedPackageName = hasPackage ? (packageName ?? 'Gói đang hoạt động') : 'Chưa có gói hoạt động';
   const resolvedPackageDescription = hasPackage ? (packageDescription ?? `Gói ${safeTotalSessions} buổi đang hoạt động`) : 'Liên hệ quầy để kích hoạt gói mới';
+  const resolvedPackageCode = hasPackage ? (packageCode ?? '—') : '—';
   const progress = hasPackage ? Math.min(completedCount / safeTotalSessions, 1) : 0;
   const remainingSessions = Math.max(safeTotalSessions - completedCount, 0);
   const availableToBook = Math.max(safeTotalSessions - completedCount - reservedCount, 0);
   const canBook = hasPackage && availableToBook > 0;
   const activity = weeklyActivity ?? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((label) => ({ label, status: 'none' as const }));
   const weeklyCompleted = activity.filter((day) => day.status === 'complete').length;
+  const [greeting, setGreeting] = useState(() => getGreeting());
+
+  useEffect(() => {
+    const interval = setInterval(() => setGreeting(getGreeting()), 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <ScrollView
@@ -51,7 +59,7 @@ export function HomeScreen({
           <BrandMark />
           <View>
             <Text style={styles.eyebrow}>WOMEN GYM</Text>
-            <Text style={styles.greeting}>Chào buổi sáng, {customerName}</Text>
+            <Text style={styles.greeting}>{greeting}, {customerName}</Text>
           </View>
         </View>
         <PressScale onPress={onOpenNotifications} style={styles.notification}>
@@ -69,30 +77,26 @@ export function HomeScreen({
         <View style={styles.heroCopy}>
           <Text style={styles.heroTitle}>Mạnh hơn qua từng buổi tập.</Text>
           <Text style={styles.heroBody}>{hasPackage ? `Bạn đã hoàn thành ${completedCount}/${safeTotalSessions} buổi trong gói hiện tại.` : 'Bạn chưa có gói đang hoạt động để đăng ký lịch tập.'}</Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
-          </View>
           <PressScale disabled={!canBook} onPress={onBook} style={[styles.heroButton, !canBook && styles.heroButtonDisabled]}>
             <Text style={styles.heroButtonText}>{!hasPackage ? 'Chờ kích hoạt gói' : canBook ? 'Đăng ký lịch tập' : 'Đã giữ đủ số buổi'}</Text>
             <Text style={styles.heroButtonArrow}>→</Text>
           </PressScale>
         </View>
+        <View style={styles.ringWrap}>
+          <ProgressRing progress={progress} size={88} strokeWidth={8} value={`${completedCount}/${safeTotalSessions}`} label="buổi tập" dark />
+        </View>
       </FadeUp>
 
       <FadeUp delay={120} style={styles.packageCard}>
-        <View style={styles.packageHeaderRow}>
-          <View style={styles.packageIdentity}>
-            <View style={styles.packageIcon}><Text style={styles.packageIconText}>◎</Text></View>
-            <View style={styles.packageIdentityCopy}>
+        <View style={styles.packageTop}>
+          <View style={styles.packageCopy}>
             <Text style={styles.packageLabel}>GÓI HIỆN TẠI</Text>
-            <Text style={styles.packageName}>{resolvedPackageName}</Text>
+            <Text style={styles.packageName}>{resolvedPackageName.toUpperCase()}</Text>
             <Text style={styles.packageDesc}>{hasPackage ? `${safeTotalSessions} buổi · ` : ''}{resolvedPackageDescription}</Text>
-            </View>
           </View>
-          <PressScale onPress={onOpenSchedule} style={styles.packageDetailButton}>
-            <Text style={styles.packageDetailText}>Xem chi tiết</Text>
-            <Text style={styles.packageDetailArrow}>›</Text>
-          </PressScale>
+          <Text style={styles.packageCode} numberOfLines={2}>
+            {resolvedPackageCode}
+          </Text>
         </View>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
@@ -123,7 +127,7 @@ export function HomeScreen({
       </FadeUp>
 
       <FadeUp delay={150} style={styles.section}>
-        <SectionTitle title="Buổi tập sắp tới" action="Xem lịch" onAction={onOpenSchedule} />
+        <SectionTitle title="Lịch sắp tới" action="Xem lịch" onAction={onOpenSchedule} />
         {nextBooking ? (
           <PressScale onPress={onOpenSchedule} style={styles.upcomingCard}>
             <View style={styles.dateBlock}>
@@ -192,6 +196,14 @@ export function HomeScreen({
       </FadeUp>
     </ScrollView>
   );
+}
+
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 11) return 'Chào buổi sáng';
+  if (hour < 13) return 'Chào buổi trưa';
+  if (hour < 18) return 'Chào buổi chiều';
+  return 'Chào buổi tối';
 }
 
 const styles = StyleSheet.create({
@@ -267,7 +279,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   hero: {
-    minHeight: 250,
+    minHeight: 212,
     backgroundColor: colors.ink,
     borderRadius: radii.lg,
     padding: 20,
@@ -296,7 +308,7 @@ const styles = StyleSheet.create({
     opacity: 0.26,
   },
   heroCopy: {
-    width: '100%',
+    width: '64%',
     zIndex: 2,
   },
   heroTitle: {
@@ -312,26 +324,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     marginTop: 8,
-    maxWidth: '78%',
-  },
-  progressTrack: {
-    height: 6,
-    width: '78%',
-    borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    overflow: 'hidden',
-    marginTop: 16,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: colors.coral,
   },
   heroButton: {
     marginTop: 18,
-    alignSelf: 'stretch',
-    height: 46,
-    paddingHorizontal: 16,
+    alignSelf: 'flex-start',
+    height: 42,
+    paddingHorizontal: 15,
     borderRadius: 14,
     backgroundColor: colors.white,
     flexDirection: 'row',
@@ -351,6 +349,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 20,
     marginTop: -2,
+  },
+  ringWrap: {
+    position: 'absolute',
+    right: 18,
+    top: 72,
   },
   section: {
     marginBottom: 24,
@@ -405,55 +408,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 3,
   },
-  packageHeaderRow: {
+  packageTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
   },
-  packageIdentity: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  packageCopy: {
     flex: 1,
-    gap: 10,
-  },
-  packageIdentityCopy: {
-    flex: 1,
-  },
-  packageIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.berrySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  packageIconText: {
-    color: colors.berry,
-    fontFamily: fonts.bold,
-    fontSize: 25,
-  },
-  packageDetailButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.berry,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  packageDetailText: {
-    color: colors.berry,
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-  },
-  packageDetailArrow: {
-    color: colors.berry,
-    fontFamily: fonts.medium,
-    fontSize: 18,
-    lineHeight: 18,
-    marginLeft: 3,
-    marginTop: -2,
+    minWidth: 0,
   },
   packageLabel: {
     color: colors.berry,
@@ -465,7 +428,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 20,
+    lineHeight: 25,
     marginTop: 5,
+    flexShrink: 1,
   },
   packageDesc: {
     color: colors.muted,
@@ -478,8 +443,10 @@ const styles = StyleSheet.create({
     color: colors.berry,
     fontFamily: fonts.bold,
     fontSize: 9,
+    lineHeight: 12,
     textAlign: 'right',
-    maxWidth: 92,
+    flexShrink: 1,
+    maxWidth: 74,
   },
   statsGrid: {
     flexDirection: 'row',

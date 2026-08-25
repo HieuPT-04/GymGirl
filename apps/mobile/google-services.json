@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "687767595045",
+    "project_id": "varify-otp-96657",
+    "storage_bucket": "varify-otp-96657.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:687767595045:android:0437d67c6ba8d62c7d37cc",
+        "android_client_info": {
+          "package_name": "com.womengym.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6bkVFS9DZNO_3pWTR0iEstktkcD9H1jk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
