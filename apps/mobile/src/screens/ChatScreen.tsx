@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   FlatList,
   Image,
@@ -16,9 +17,11 @@ import {
 import {
   AuthSession,
   BackendMessage,
+  BackendMessageAttachment,
   BackendRoom,
   BackendRoomMember,
   BackendUserSummary,
+  backendApiUrl,
   backend,
 } from "../services/backendApi";
 import { useChatRooms } from "../hooks/useChatRooms";
@@ -26,20 +29,24 @@ import { colors, fonts, radii, shadow } from "../theme";
 
 // ─── Avatar helpers ─────────────────────────────────────────────────────────
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
+function getInitials(name?: string | null): string {
+  const safeName = name?.trim() || "?";
+  const parts = safeName.split(/\s+/);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function avatarColor(seed: string): string {
+function avatarColor(seed?: string | null): string {
   const palette = ["#B91F55", "#EE725F", "#38755B", "#5E72AA", "#A85CB0", "#C08B1E"];
+  const safeSeed = seed?.trim() || "?";
   let hash = 0;
-  for (let i = 0; i < seed.length; i++) hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+  for (let i = 0; i < safeSeed.length; i++) {
+    hash = safeSeed.charCodeAt(i) + ((hash << 5) - hash);
+  }
   return palette[Math.abs(hash) % palette.length];
 }
 
-function Avatar({ name, avatarUrl, size = 48 }: { name: string; avatarUrl?: string | null; size?: number }) {
+function Avatar({ name, avatarUrl, size = 48 }: { name?: string | null; avatarUrl?: string | null; size?: number }) {
   const bg = avatarColor(name);
   const initials = getInitials(name);
   if (avatarUrl) {
@@ -62,10 +69,39 @@ function Avatar({ name, avatarUrl, size = 48 }: { name: string; avatarUrl?: stri
   );
 }
 
+function formatConversationTime(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function resolveAttachmentUrl(url: string) {
+  return url.startsWith("http") || url.startsWith("file:")
+    ? url
+    : `${backendApiUrl}${url}`;
+}
+
+function isImageAttachment(attachment: BackendMessageAttachment) {
+  const contentType = attachment.contentType ?? "";
+  const fileName = attachment.fileName ?? attachment.url;
+  return contentType.startsWith("image/") || /\.(png|jpe?g|gif|webp|heic)$/i.test(fileName);
+}
+
 const avatarStyles = StyleSheet.create({
   circle: { alignItems: "center", justifyContent: "center" },
   text: { color: "#fff", fontFamily: fonts.bold, letterSpacing: 0.5 },
 });
+
+function showMissingPickerModule() {
+  Alert.alert(
+    "Cần rebuild app",
+    "Tính năng chọn ảnh/file cần native module mới. Vui lòng rebuild app rồi mở lại.",
+  );
+}
 
 // ─── Search result card (avatar + tap to open chat) ──────────────────────────
 
@@ -124,6 +160,8 @@ function ConvRow({
   avatarUrl,
   online,
   lastMsg,
+  lastMessageAt,
+  unreadCount = 0,
   onPress,
   active,
 }: {
@@ -132,9 +170,14 @@ function ConvRow({
   avatarUrl?: string | null;
   online: boolean;
   lastMsg?: string;
+  lastMessageAt?: string | null;
+  unreadCount?: number;
   onPress: () => void;
   active: boolean;
 }) {
+  const unread = unreadCount > 0;
+  const preview = lastMsg?.trim() || subtitle;
+  const timeText = formatConversationTime(lastMessageAt);
   return (
     <Pressable
       onPress={onPress}
@@ -145,14 +188,21 @@ function ConvRow({
         {online ? <View style={styles.onlineBadge} /> : null}
       </View>
       <View style={styles.convInfo}>
-        <Text style={styles.convName} numberOfLines={1}>
+        <Text style={[styles.convName, unread && styles.convNameUnread]} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.convPreview} numberOfLines={1}>
-          {lastMsg ?? subtitle}
+        <Text style={[styles.convPreview, unread && styles.convPreviewUnread]} numberOfLines={1}>
+          {timeText ? `${preview} · ${timeText}` : preview}
         </Text>
       </View>
-      {active && <View style={styles.activeDot} />}
+      {unread ? (
+        <View style={styles.unreadRight}>
+          <Text style={styles.unreadBadge}>{unreadCount > 99 ? "99+" : unreadCount}</Text>
+          <View style={styles.unreadDot} />
+        </View>
+      ) : active ? (
+        <View style={styles.activeDot} />
+      ) : null}
     </Pressable>
   );
 }
@@ -162,6 +212,7 @@ function ConvRow({
 function ChatPanel({
   currentUserId,
   messages,
+  attachmentsByMessageId,
   members,
   connected,
   peerOnline,
@@ -173,10 +224,12 @@ function ChatPanel({
   draft,
   setDraft,
   onSend,
+  onSendAttachment,
   onBack,
 }: {
   currentUserId: string | null;
   messages: BackendMessage[];
+  attachmentsByMessageId: Record<string, BackendMessageAttachment[]>;
   members: BackendRoomMember[];
   connected: boolean;
   peerOnline: boolean;
@@ -188,9 +241,94 @@ function ChatPanel({
   draft: string;
   setDraft: (v: string) => void;
   onSend: () => void;
+  onSendAttachment: (
+    file: { uri: string; name: string; type?: string | null },
+    kind: "image" | "file",
+  ) => Promise<boolean>;
   onBack: () => void;
 }) {
   const flatRef = useRef<FlatList>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [sendingAttachment, setSendingAttachment] = useState(false);
+  const emojiGroups = [
+    ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😍", "😘", "😎"],
+    ["🥰", "😋", "😜", "🤔", "😮", "😢", "😭", "😡", "😴", "🤯", "🥳", "🙏"],
+    ["👍", "👎", "👏", "🙌", "💪", "🤝", "✌️", "👌", "👋", "🤙", "🫶", "❤️"],
+    ["🔥", "✨", "⭐", "💯", "🎉", "🎁", "🌹", "🍀", "☕", "🍰", "🏋️", "✅"],
+  ];
+
+  const pickImage = async () => {
+    if (sendingAttachment) return;
+    let ImagePicker: {
+      requestMediaLibraryPermissionsAsync: () => Promise<{ granted: boolean }>;
+      launchImageLibraryAsync: (options: {
+        mediaTypes: string[];
+        quality: number;
+      }) => Promise<{
+        canceled: boolean;
+        assets: Array<{ uri: string; fileName?: string | null; mimeType?: string | null }>;
+      }>;
+    };
+    try {
+      ImagePicker = require("expo-image-picker");
+    } catch {
+      showMissingPickerModule();
+      return;
+    }
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.9,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    setSendingAttachment(true);
+    await onSendAttachment(
+      {
+        uri: asset.uri,
+        name: asset.fileName ?? `image-${Date.now()}.jpg`,
+        type: asset.mimeType ?? "image/jpeg",
+      },
+      "image",
+    );
+    setSendingAttachment(false);
+  };
+
+  const pickFile = async () => {
+    if (sendingAttachment) return;
+    let DocumentPicker: {
+      getDocumentAsync: (options: {
+        copyToCacheDirectory: boolean;
+        multiple: boolean;
+      }) => Promise<{
+        canceled: boolean;
+        assets: Array<{ uri: string; name: string; mimeType?: string | null }>;
+      }>;
+    };
+    try {
+      DocumentPicker = require("expo-document-picker");
+    } catch {
+      showMissingPickerModule();
+      return;
+    }
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    setSendingAttachment(true);
+    await onSendAttachment(
+      {
+        uri: asset.uri,
+        name: asset.name,
+        type: asset.mimeType,
+      },
+      "file",
+    );
+    setSendingAttachment(false);
+  };
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -238,15 +376,39 @@ function ChatPanel({
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const mine = item.senderId === currentUserId;
+            const attachments = attachmentsByMessageId[item.id] ?? [];
             return (
               <View style={[styles.msgRow, mine && styles.msgRowMine]}>
                 {!mine && (
                   <Avatar name={item.senderId ?? "?"} size={28} />
                 )}
                 <View style={[styles.bubble, mine && styles.bubbleMine]}>
-                  <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>
-                    {item.content}
-                  </Text>
+                  {attachments.map((attachment) =>
+                    isImageAttachment(attachment) ? (
+                      <Image
+                        key={attachment.id}
+                        source={{ uri: resolveAttachmentUrl(attachment.url) }}
+                        style={styles.messageImage}
+                      />
+                    ) : (
+                      <View key={attachment.id} style={styles.fileAttachment}>
+                        <Text style={[styles.fileAttachmentIcon, mine && styles.fileAttachmentIconMine]}>
+                          📎
+                        </Text>
+                        <Text
+                          style={[styles.fileAttachmentText, mine && styles.bubbleTextMine]}
+                          numberOfLines={2}
+                        >
+                          {attachment.fileName ?? "Attachment"}
+                        </Text>
+                      </View>
+                    ),
+                  )}
+                  {item.content ? (
+                    <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>
+                      {item.content}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             );
@@ -262,6 +424,31 @@ function ChatPanel({
 
       {/* Composer */}
       <View style={styles.composer}>
+        <Pressable
+          onPress={() => {
+            setEmojiOpen((current) => !current);
+          }}
+          style={styles.composerIconBtn}
+          hitSlop={8}
+        >
+          <Text style={styles.composerIconText}>☺</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void pickImage()}
+          disabled={sendingAttachment}
+          style={[styles.composerIconBtn, sendingAttachment && styles.sendBtnDisabled]}
+          hitSlop={8}
+        >
+          <Text style={styles.composerIconText}>▧</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void pickFile()}
+          disabled={sendingAttachment}
+          style={[styles.composerIconBtn, sendingAttachment && styles.sendBtnDisabled]}
+          hitSlop={8}
+        >
+          <Text style={styles.composerIconText}>＋</Text>
+        </Pressable>
         <TextInput
           value={draft}
           onChangeText={setDraft}
@@ -283,6 +470,24 @@ function ChatPanel({
           <Text style={styles.sendBtnText}>↑</Text>
         </Pressable>
       </View>
+      {emojiOpen ? (
+        <ScrollView
+          horizontal={false}
+          style={styles.emojiTray}
+          contentContainerStyle={styles.emojiTrayContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {emojiGroups.flat().map((emoji, index) => (
+            <Pressable
+              key={`${emoji}-${index}`}
+              onPress={() => setDraft(`${draft}${emoji}`)}
+              style={styles.emojiBtn}
+            >
+              <Text style={styles.emojiText}>{emoji}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -305,6 +510,7 @@ export function ChatScreen({
   const {
     connected,
     acceptInvite,
+    attachmentsByMessageId,
     currentUserId,
     loading,
     members,
@@ -315,6 +521,7 @@ export function ChatScreen({
     rooms,
     selectedRoom,
     selectedRoomId,
+    sendAttachment,
     sendMessage,
     setSelectedRoomId,
     startDirectChatByPhone,
@@ -407,6 +614,7 @@ export function ChatScreen({
       <ChatPanel
         currentUserId={currentUserId}
         messages={messages}
+        attachmentsByMessageId={attachmentsByMessageId}
         members={members}
         connected={connected}
         peerOnline={getPeerOnline(selectedRoom)}
@@ -418,6 +626,7 @@ export function ChatScreen({
         draft={draft}
         setDraft={setDraft}
         onSend={handleSend}
+        onSendAttachment={sendAttachment}
         onBack={() => setSelectedRoomId(null)}
       />
     );
@@ -586,6 +795,9 @@ export function ChatScreen({
                       subtitle={presentation.subtitle}
                       avatarUrl={presentation.avatarUrl}
                       online={getPeerOnline(room)}
+                      lastMsg={room.lastMessage ?? undefined}
+                      lastMessageAt={room.lastMessageAt}
+                      unreadCount={room.unreadCount ?? 0}
                       onPress={() => setSelectedRoomId(room.id)}
                       active={room.id === selectedRoomId}
                     />
@@ -900,10 +1112,42 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 3,
   },
+  convNameUnread: {
+    fontFamily: fonts.bold,
+  },
   convPreview: {
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 12,
+  },
+  convPreviewUnread: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+  },
+  unreadRight: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    minWidth: 28,
+  },
+  unreadBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    overflow: "hidden",
+    paddingHorizontal: 6,
+    backgroundColor: colors.berry,
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    lineHeight: 22,
+    textAlign: "center",
+  },
+  unreadDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.berry,
   },
   activeDot: {
     width: 9,
@@ -1019,6 +1263,33 @@ const styles = StyleSheet.create({
   },
   bubbleText: { color: colors.ink, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
   bubbleTextMine: { color: colors.white },
+  messageImage: {
+    width: 190,
+    height: 190,
+    borderRadius: 14,
+    marginBottom: 7,
+    backgroundColor: colors.canvas,
+  },
+  fileAttachment: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 7,
+  },
+  fileAttachmentIcon: {
+    color: colors.berry,
+    fontSize: 18,
+  },
+  fileAttachmentIconMine: {
+    color: colors.white,
+  },
+  fileAttachmentText: {
+    flex: 1,
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
 
   emptyMsgs: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
   emptyMsgsText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
@@ -1027,12 +1298,29 @@ const styles = StyleSheet.create({
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
+  },
+  composerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  composerIconText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    lineHeight: 22,
   },
   composerInput: {
     flex: 1,
@@ -1058,4 +1346,94 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: { opacity: 0.4 },
   sendBtnText: { color: colors.white, fontFamily: fonts.bold, fontSize: 20, lineHeight: 22 },
+  emojiTray: {
+    maxHeight: 176,
+    paddingHorizontal: 14,
+    paddingTop: 2,
+    paddingBottom: 10,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  emojiTrayContent: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingBottom: 4,
+  },
+  emojiBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.canvas,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  emojiText: {
+    fontSize: 20,
+  },
+  attachBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.28)",
+    justifyContent: "flex-end",
+  },
+  attachSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 18,
+    gap: 10,
+  },
+  attachTitle: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    marginBottom: 2,
+  },
+  attachInput: {
+    minHeight: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.canvas,
+    color: colors.ink,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    paddingHorizontal: 14,
+  },
+  attachActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
+    marginTop: 4,
+  },
+  attachCancel: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: radii.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceWarm,
+  },
+  attachCancelText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+  },
+  attachSend: {
+    minWidth: 72,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: radii.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.berry,
+  },
+  attachSendText: {
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+  },
 });

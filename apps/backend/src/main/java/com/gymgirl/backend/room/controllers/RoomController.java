@@ -4,6 +4,7 @@ import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.room.dto.ChangeRoomRoleRequest;
 import com.gymgirl.backend.room.dto.CreateDirectRoomRequest;
 import com.gymgirl.backend.room.dto.CreateGroupRoomRequest;
+import com.gymgirl.backend.room.dto.RoomConversationResponse;
 import com.gymgirl.backend.room.dto.TransferOwnershipRequest;
 import com.gymgirl.backend.room.entities.Room;
 import com.gymgirl.backend.room.entities.RoomMember;
@@ -23,10 +24,10 @@ public class RoomController {
 
 
     @GetMapping("/user/{userId}")
-    public ApiResponse<List<Room>> getRoomsByUser(
+    public ApiResponse<List<RoomConversationResponse>> getRoomsByUser(
             @PathVariable UUID userId
     ) {
-        return ApiResponse.success(roomService.getRoomsByUser(userId));
+        return ApiResponse.success(roomService.getConversationRoomsByUser(userId));
     }
     @DeleteMapping("/{roomId}/members/{userId}")
     public ApiResponse<Void> leaveRoom(

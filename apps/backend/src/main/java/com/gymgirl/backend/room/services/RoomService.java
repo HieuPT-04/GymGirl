@@ -1,7 +1,10 @@
 package com.gymgirl.backend.room.services;
 
+import com.gymgirl.backend.Message.entities.Message;
+import com.gymgirl.backend.Message.repositories.MessageRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.room.dto.RoomConversationResponse;
 import com.gymgirl.backend.room.entities.Room;
 import com.gymgirl.backend.room.entities.RoomMember;
 import com.gymgirl.backend.room.enums.RoomRole;
@@ -9,6 +12,7 @@ import com.gymgirl.backend.room.enums.RoomType;
 import com.gymgirl.backend.room.repositories.RoomMemberRepository;
 import com.gymgirl.backend.room.repositories.RoomRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +26,7 @@ public class RoomService {
 
     private final RoomRepository roomRepository;
     private final RoomMemberRepository roomMemberRepository;
+    private final MessageRepository messageRepository;
     private final RoomRealtimePublisher roomRealtimePublisher;
     @Transactional
     public Room createDirectRoom(UUID userA, UUID userB) {
@@ -229,6 +234,45 @@ public class RoomService {
                 .toList();
 
         return roomRepository.findAllById(roomIds);
+    }
+
+    public List<RoomConversationResponse> getConversationRoomsByUser(UUID userId) {
+
+        return getRoomsByUser(userId).stream()
+                .map(room -> {
+                    Message lastMessage = messageRepository
+                            .findRecentMessages(room.getId(), PageRequest.of(0, 1))
+                            .stream()
+                            .findFirst()
+                            .orElse(null);
+
+                    return RoomConversationResponse.builder()
+                            .id(room.getId())
+                            .type(room.getType())
+                            .name(room.getName())
+                            .ownerId(room.getOwnerId())
+                            .createdAt(room.getCreatedAt())
+                            .lastMessage(lastMessage != null ? lastMessage.getContent() : null)
+                            .lastMessageAt(lastMessage != null ? lastMessage.getCreatedAt() : null)
+                            .unreadCount(messageRepository.countUnreadIncomingMessages(
+                                    room.getId(),
+                                    userId
+                            ))
+                            .build();
+                })
+                .sorted((left, right) -> {
+                    LocalDateTime leftTime = left.getLastMessageAt() != null
+                            ? left.getLastMessageAt()
+                            : left.getCreatedAt();
+                    LocalDateTime rightTime = right.getLastMessageAt() != null
+                            ? right.getLastMessageAt()
+                            : right.getCreatedAt();
+                    if (leftTime == null && rightTime == null) return 0;
+                    if (leftTime == null) return 1;
+                    if (rightTime == null) return -1;
+                    return rightTime.compareTo(leftTime);
+                })
+                .toList();
     }
 
     @Transactional

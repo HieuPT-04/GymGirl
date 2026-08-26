@@ -66,6 +66,41 @@ public class MessageReadService {
         return savedRead;
     }
 
+    @Transactional
+    public void markRoomAsRead(
+            UUID roomId,
+            UUID userId
+    ) {
+        boolean isMember =
+                roomMemberRepository.existsByRoomIdAndUserId(
+                        roomId,
+                        userId
+                );
+
+        if (!isMember) {
+            throw new AppException(ErrorCode.ROOM_MEMBER_REQUIRED);
+        }
+
+        List<Message> unreadMessages =
+                messageRepository.findUnreadIncomingMessages(roomId, userId);
+
+        if (unreadMessages.isEmpty()) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<MessageRead> reads = unreadMessages.stream()
+                .map(message -> MessageRead.builder()
+                        .messageId(message.getId())
+                        .userId(userId)
+                        .readAt(now)
+                        .build())
+                .toList();
+
+        messageReadRepository.saveAll(reads);
+        reads.forEach(read -> messageRealtimePublisher.messageRead(roomId, read));
+    }
+
     public List<MessageRead> getMessageReads(UUID messageId) {
         if (!messageRepository.existsById(messageId)) {
             throw new AppException(ErrorCode.MESSAGE_NOT_FOUND);

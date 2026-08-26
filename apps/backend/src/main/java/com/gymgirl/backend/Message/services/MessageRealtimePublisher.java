@@ -5,6 +5,8 @@ import com.gymgirl.backend.Message.entities.Message;
 import com.gymgirl.backend.Message.entities.MessageAttachment;
 import com.gymgirl.backend.Message.entities.MessageReaction;
 import com.gymgirl.backend.Message.entities.MessageRead;
+import com.gymgirl.backend.room.entities.RoomMember;
+import com.gymgirl.backend.room.repositories.RoomMemberRepository;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -15,15 +17,23 @@ import org.springframework.stereotype.Service;
 public class MessageRealtimePublisher {
 
     private final SimpMessagingTemplate messagingTemplate;
+    private final RoomMemberRepository roomMemberRepository;
 
     public void messageCreated(Message message) {
-        send(message.getRoomId(), "messages", MessageEvent.builder()
+        MessageEvent event = MessageEvent.builder()
                 .type("MESSAGE_CREATED")
                 .roomId(message.getRoomId())
                 .messageId(message.getId())
                 .userId(message.getSenderId())
                 .content(message.getContent())
-                .build());
+                .createdAt(message.getCreatedAt())
+                .build();
+
+        send(message.getRoomId(), "messages", event);
+        roomMemberRepository.findByRoomId(message.getRoomId())
+                .stream()
+                .map(RoomMember::getUserId)
+                .forEach(userId -> sendUserInbox(userId, event));
     }
 
     public void messageUpdated(Message message, UUID userId) {
@@ -33,6 +43,7 @@ public class MessageRealtimePublisher {
                 .messageId(message.getId())
                 .userId(userId)
                 .content(message.getContent())
+                .createdAt(message.getCreatedAt())
                 .build());
     }
 
@@ -85,5 +96,9 @@ public class MessageRealtimePublisher {
 
     private void send(UUID roomId, String channel, Object payload) {
         messagingTemplate.convertAndSend("/topic/rooms/" + roomId + "/" + channel, payload);
+    }
+
+    private void sendUserInbox(UUID userId, Object payload) {
+        messagingTemplate.convertAndSend("/topic/users/" + userId + "/messages", payload);
     }
 }

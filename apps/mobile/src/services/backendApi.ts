@@ -206,6 +206,9 @@ export type BackendRoom = {
   name?: string | null;
   ownerId?: string | null;
   createdAt?: string | null;
+  lastMessage?: string | null;
+  lastMessageAt?: string | null;
+  unreadCount?: number;
 };
 export type BackendRoomMember = {
   id: string;
@@ -443,6 +446,40 @@ export async function request<T>(
     throw new Error(body.message || "Yêu cầu không thành công");
   }
 
+  return body.data;
+}
+
+export async function uploadMessageAttachment(
+  messageId: string,
+  file: {
+    uri: string;
+    name: string;
+    type?: string | null;
+  },
+  session: AuthSession,
+): Promise<BackendMessageAttachment> {
+  const activeSession = (await readSession()) ?? session;
+  const formData = new FormData();
+  formData.append("file", {
+    uri: file.uri,
+    name: file.name,
+    type: file.type ?? "application/octet-stream",
+  } as unknown as Blob);
+
+  const response = await fetch(
+    `${API_URL}/messages-attach/${encodeURIComponent(messageId)}/attachments/file`,
+    {
+      method: "POST",
+      headers: activeSession?.accessToken
+        ? { Authorization: `Bearer ${activeSession.accessToken}` }
+        : undefined,
+      body: formData,
+    },
+  );
+  const body = (await response.json()) as ApiEnvelope<BackendMessageAttachment>;
+  if (!response.ok || !body.success) {
+    throw new Error(body.message || "Không upload được attachment.");
+  }
   return body.data;
 }
 
@@ -701,6 +738,12 @@ export const backend = {
     ),
   messages: (roomId: string, session: AuthSession) =>
     request<BackendMessage[]>(`/messages/${encodeURIComponent(roomId)}`, {}, session),
+  messageAttachments: (messageId: string, session: AuthSession) =>
+    request<BackendMessageAttachment[]>(
+      `/messages-attach/${encodeURIComponent(messageId)}/attachments`,
+      {},
+      session,
+    ),
   sendMessage: (roomId: string, senderId: string, content: string, session: AuthSession) =>
     request<BackendMessage>(
       `/messages/${encodeURIComponent(roomId)}`,
@@ -713,6 +756,12 @@ export const backend = {
       { method: "POST" },
       session,
     ),
+  markRoomRead: (roomId: string, userId: string, session: AuthSession) =>
+    request<void>(
+      `/messages-read/rooms/${encodeURIComponent(roomId)}/read?userId=${encodeURIComponent(userId)}`,
+      { method: "POST" },
+      session,
+    ),
   addReaction: (
     messageId: string,
     userId: string,
@@ -722,6 +771,21 @@ export const backend = {
     request<BackendMessageReaction>(
       `/messages-reaction/${encodeURIComponent(messageId)}/reactions?userId=${encodeURIComponent(userId)}&reaction=${encodeURIComponent(reaction)}`,
       { method: "POST" },
+      session,
+    ),
+  addAttachment: (
+    messageId: string,
+    attachment: {
+      url: string;
+      fileName?: string;
+      contentType?: string;
+      fileSize?: number;
+    },
+    session: AuthSession,
+  ) =>
+    request<BackendMessageAttachment>(
+      `/messages-attach/${encodeURIComponent(messageId)}/attachments`,
+      { method: "POST", body: JSON.stringify(attachment) },
       session,
     ),
 };

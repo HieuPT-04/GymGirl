@@ -5,7 +5,12 @@ import com.gymgirl.backend.Message.entities.MessageAttachment;
 import com.gymgirl.backend.Message.services.MessageAttachmentService;
 import com.gymgirl.backend.common.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +31,34 @@ public class MessageAttachmentController {
                 "Thêm attachment thành công",
                 attachmentService.addAttachment(messageId, request)
         );
+    }
+
+    @PostMapping(
+            value = "/{messageId}/attachments/file",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ApiResponse<MessageAttachment> uploadAttachment(
+            @PathVariable UUID messageId,
+            @RequestPart("file") MultipartFile file
+    ) {
+        return ApiResponse.created(
+                "Upload attachment thành công",
+                attachmentService.uploadAttachment(messageId, file)
+        );
+    }
+
+    @GetMapping("/files/{fileName}")
+    public ResponseEntity<Resource> getUploadedFile(
+            @PathVariable String fileName
+    ) {
+        Resource resource = attachmentService.readUploadedFile(fileName);
+
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + resource.getFilename() + "\""
+                )
+                .body(resource);
     }
 
     @GetMapping("/{messageId}/attachments")

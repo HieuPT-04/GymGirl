@@ -139,6 +139,7 @@ public enum ErrorCode {
     MESSAGE_REACTION_REQUIRED("Reaction không được để trống", HttpStatus.BAD_REQUEST),
     MESSAGE_REACTION_NOT_FOUND("Không tìm thấy reaction", HttpStatus.NOT_FOUND),
     MESSAGE_ATTACHMENT_URL_REQUIRED("URL attachment không được để trống", HttpStatus.BAD_REQUEST),
+    MESSAGE_ATTACHMENT_NOT_FOUND("Không tìm thấy attachment", HttpStatus.NOT_FOUND),
     ROOM_NOT_FOUND("Không tìm thấy phòng chat", HttpStatus.NOT_FOUND),
     ROOM_MEMBER_NOT_FOUND("Không tìm thấy thành viên phòng chat", HttpStatus.NOT_FOUND),
     ROOM_MEMBER_REQUIRED("Người dùng phải là thành viên phòng chat", HttpStatus.FORBIDDEN),

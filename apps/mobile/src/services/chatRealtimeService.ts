@@ -26,6 +26,7 @@ export type ChatMessageEvent = {
   messageId?: string;
   userId?: string;
   content?: string;
+  createdAt?: string;
   reaction?: string;
   attachmentId?: string;
 };
@@ -132,6 +133,47 @@ export function createChatRealtimeClient(
         body: JSON.stringify({ senderId, content }),
       });
       return true;
+    },
+  };
+}
+
+export function createChatInboxRealtimeClient(
+  userId: string,
+  session: AuthSession,
+  handlers: Pick<ChatRealtimeHandlers, "onMessage" | "onStatusChange" | "onError">,
+) {
+  const subscriptions: StompSubscription[] = [];
+  const client = new Client({
+    connectHeaders: {
+      Authorization: `Bearer ${session.accessToken}`,
+    },
+    reconnectDelay: 3000,
+    heartbeatIncoming: 10000,
+    heartbeatOutgoing: 10000,
+    webSocketFactory: () => new WebSocket(websocketUrl),
+    onConnect: () => {
+      handlers.onStatusChange?.(true);
+      subscriptions.push(
+        client.subscribe(`/topic/users/${userId}/messages`, (message) => {
+          const event = parseJson<ChatMessageEvent>(message);
+          if (event) handlers.onMessage?.(event);
+        }),
+      );
+    },
+    onDisconnect: () => handlers.onStatusChange?.(false),
+    onStompError: (frame) =>
+      handlers.onError?.(frame.headers.message ?? "Kết nối chat bị lỗi."),
+    onWebSocketClose: () => handlers.onStatusChange?.(false),
+    onWebSocketError: () => handlers.onError?.("Không thể kết nối realtime chat."),
+  });
+
+  return {
+    connect: () => client.activate(),
+    disconnect: () => {
+      subscriptions.forEach((subscription) => subscription.unsubscribe());
+      subscriptions.length = 0;
+      void client.deactivate();
+      handlers.onStatusChange?.(false);
     },
   };
 }

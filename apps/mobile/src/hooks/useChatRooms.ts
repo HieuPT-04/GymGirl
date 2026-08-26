@@ -3,18 +3,22 @@ import {
   AuthSession,
   BackendDirectChatInvite,
   BackendMessage,
+  BackendMessageAttachment,
   BackendRoom,
   BackendRoomMember,
   BackendUserSummary,
   backend,
+  uploadMessageAttachment,
 } from "../services/backendApi";
 import {
   ChatMessageEvent,
   ChatRoomEvent,
+  createChatInboxRealtimeClient,
   createChatRealtimeClient,
 } from "../services/chatRealtimeService";
 
 type RealtimeClient = ReturnType<typeof createChatRealtimeClient>;
+type InboxRealtimeClient = ReturnType<typeof createChatInboxRealtimeClient>;
 
 export function useChatRooms(session: AuthSession | null) {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -25,12 +29,14 @@ export function useChatRooms(session: AuthSession | null) {
   const [userSummaries, setUserSummaries] = useState<Record<string, BackendUserSummary>>({});
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [messages, setMessages] = useState<BackendMessage[]>([]);
+  const [attachmentsByMessageId, setAttachmentsByMessageId] = useState<Record<string, BackendMessageAttachment[]>>({});
   const [loading, setLoading] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
   const [connected, setConnected] = useState(false);
   const [peerOnlineByUserId, setPeerOnlineByUserId] = useState<Record<string, boolean>>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const realtimeRef = useRef<RealtimeClient | null>(null);
+  const inboxRealtimeRef = useRef<InboxRealtimeClient | null>(null);
 
   const selectedRoom = useMemo(
     () => rooms.find((room) => room.id === selectedRoomId) ?? null,
@@ -50,6 +56,67 @@ export function useChatRooms(session: AuthSession | null) {
       });
     });
   }, []);
+
+  const loadAttachmentsForMessages = useCallback(
+    (nextMessages: BackendMessage[]) => {
+      if (!session || nextMessages.length === 0) return;
+      nextMessages.forEach((message) => {
+        void backend.messageAttachments(message.id, session)
+          .then((attachments) => {
+            if (attachments.length === 0) return;
+            setAttachmentsByMessageId((current) => ({
+              ...current,
+              [message.id]: attachments,
+            }));
+          })
+          .catch(() => {});
+      });
+    },
+    [session],
+  );
+
+  const sortRooms = useCallback((nextRooms: BackendRoom[]) => {
+    return [...nextRooms].sort((left, right) => {
+      const leftTime = left.lastMessageAt ?? left.createdAt ?? "";
+      const rightTime = right.lastMessageAt ?? right.createdAt ?? "";
+      return rightTime.localeCompare(leftTime);
+    });
+  }, []);
+
+  const applyConversationMessage = useCallback(
+    (event: ChatMessageEvent, openedRoomId: string | null) => {
+      if (event.type !== "MESSAGE_CREATED" || !event.messageId) return;
+      const createdAt = event.createdAt ?? new Date().toISOString();
+      setRooms((current) => {
+        const nextRooms = current.map((room) => {
+          if (room.id !== event.roomId) return room;
+          const incoming = Boolean(currentUserId && event.userId !== currentUserId);
+          const shouldCountUnread = incoming && openedRoomId !== event.roomId;
+          return {
+            ...room,
+            lastMessage: event.content ?? "",
+            lastMessageAt: createdAt,
+            unreadCount: shouldCountUnread ? (room.unreadCount ?? 0) + 1 : room.unreadCount ?? 0,
+          };
+        });
+        return sortRooms(nextRooms);
+      });
+    },
+    [currentUserId, sortRooms],
+  );
+
+  const markSelectedRoomRead = useCallback(
+    (roomId: string) => {
+      if (!session || !currentUserId) return;
+      setRooms((current) =>
+        current.map((room) =>
+          room.id === roomId ? { ...room, unreadCount: 0 } : room,
+        ),
+      );
+      void backend.markRoomRead(roomId, currentUserId, session).catch(() => {});
+    },
+    [currentUserId, session],
+  );
 
   const loadRooms = useCallback(async () => {
     if (!session) return;
@@ -75,7 +142,7 @@ export function useChatRooms(session: AuthSession | null) {
         ),
       );
       const summaries = userIds.length ? await backend.userSummaries(userIds, session) : [];
-      setRooms(nextRooms);
+      setRooms(sortRooms(nextRooms));
       setPendingInvites(nextInvites);
       setRoomMembersByRoomId(nextMembersByRoomId);
       setUserSummaries(Object.fromEntries(summaries.map((summary) => [summary.id, summary])));
@@ -87,7 +154,17 @@ export function useChatRooms(session: AuthSession | null) {
     } finally {
       setLoading(false);
     }
-  }, [session]);
+  }, [session, sortRooms]);
+
+  const refreshConversationSummaries = useCallback(async () => {
+    if (!session || !currentUserId) return;
+    try {
+      const nextRooms = await backend.rooms(currentUserId, session);
+      setRooms(sortRooms(nextRooms));
+    } catch {
+      // Keep the optimistic realtime state if the lightweight refresh fails.
+    }
+  }, [currentUserId, session, sortRooms]);
 
   useEffect(() => {
     void loadRooms();
@@ -106,6 +183,7 @@ export function useChatRooms(session: AuthSession | null) {
 
     const applyMessageEvent = (event: ChatMessageEvent) => {
       if (event.roomId !== selectedRoomId) return;
+      applyConversationMessage(event, selectedRoomId);
       setMessages((current) => {
         if (event.type === "MESSAGE_DELETED" && event.messageId) {
           return current.filter((item) => item.id !== event.messageId);
@@ -126,12 +204,15 @@ export function useChatRooms(session: AuthSession | null) {
               roomId: event.roomId,
               senderId: event.userId ?? "",
               content: event.content ?? "",
-              createdAt: new Date().toISOString(),
+              createdAt: event.createdAt ?? new Date().toISOString(),
             },
           ];
         }
         return current;
       });
+      if (event.type === "MESSAGE_CREATED" && event.userId !== currentUserId) {
+        markSelectedRoomRead(selectedRoomId);
+      }
     };
 
     const applyRoomEvent = (event: ChatRoomEvent) => {
@@ -164,6 +245,8 @@ export function useChatRooms(session: AuthSession | null) {
         ]);
         if (cancelled) return;
         mergeMessages(nextMessages);
+        loadAttachmentsForMessages(nextMessages);
+        markSelectedRoomRead(selectedRoomId!);
         setMembers(nextMembers);
         setRoomMembersByRoomId((current) => ({
           ...current,
@@ -176,7 +259,17 @@ export function useChatRooms(session: AuthSession | null) {
           onRoomEvent: applyRoomEvent,
           onRead: () => {},
           onReaction: () => {},
-          onAttachment: () => {},
+          onAttachment: (event) => {
+            if (!event.messageId || !session) return;
+            void backend.messageAttachments(event.messageId, session)
+              .then((attachments) => {
+                setAttachmentsByMessageId((current) => ({
+                  ...current,
+                  [event.messageId!]: attachments,
+                }));
+              })
+              .catch(() => {});
+          },
           onStatusChange: setConnected,
           onError: setStatusMessage,
         });
@@ -198,7 +291,40 @@ export function useChatRooms(session: AuthSession | null) {
       realtimeRef.current?.disconnect();
       realtimeRef.current = null;
     };
-  }, [mergeMessages, selectedRoomId, session]);
+  }, [applyConversationMessage, currentUserId, loadAttachmentsForMessages, markSelectedRoomRead, mergeMessages, selectedRoomId, session]);
+
+  useEffect(() => {
+    inboxRealtimeRef.current?.disconnect();
+    inboxRealtimeRef.current = null;
+
+    if (!session || !currentUserId || selectedRoomId) return;
+
+    const realtime = createChatInboxRealtimeClient(currentUserId, session, {
+      onMessage: (event) => {
+        applyConversationMessage(event, null);
+        void refreshConversationSummaries();
+      },
+      onStatusChange: setConnected,
+      onError: setStatusMessage,
+    });
+    inboxRealtimeRef.current = realtime;
+    realtime.connect();
+
+    return () => {
+      inboxRealtimeRef.current?.disconnect();
+      inboxRealtimeRef.current = null;
+    };
+  }, [applyConversationMessage, currentUserId, refreshConversationSummaries, selectedRoomId, session]);
+
+  useEffect(() => {
+    if (!session || !currentUserId || selectedRoomId) return;
+
+    const intervalId = setInterval(() => {
+      void refreshConversationSummaries();
+    }, connected ? 3000 : 1500);
+
+    return () => clearInterval(intervalId);
+  }, [connected, currentUserId, refreshConversationSummaries, selectedRoomId, session]);
 
   useEffect(() => {
     if (!session || !selectedRoomId) return;
@@ -269,6 +395,14 @@ export function useChatRooms(session: AuthSession | null) {
           if (current.some((item) => item.id === saved.id)) return current;
           return [...current, saved];
         });
+        applyConversationMessage({
+          type: "MESSAGE_CREATED",
+          roomId: saved.roomId,
+          messageId: saved.id,
+          userId: saved.senderId,
+          content: saved.content,
+          createdAt: saved.createdAt ?? undefined,
+        }, selectedRoomId);
         setStatusMessage(null);
         return true;
       } catch (error) {
@@ -276,7 +410,48 @@ export function useChatRooms(session: AuthSession | null) {
         return false;
       }
     },
-    [currentUserId, selectedRoomId, session],
+    [applyConversationMessage, currentUserId, selectedRoomId, session],
+  );
+
+  const sendAttachment = useCallback(
+    async (file: { uri: string; name: string; type?: string | null }, kind: "image" | "file") => {
+      if (!currentUserId || !session || !selectedRoomId || !file.uri) return false;
+      try {
+        const saved = await backend.sendMessage(
+          selectedRoomId,
+          currentUserId,
+          kind === "image" ? "Đã gửi hình ảnh" : `Đã gửi tệp đính kèm: ${file.name}`,
+          session,
+        );
+        const attachment = await uploadMessageAttachment(
+          saved.id,
+          file,
+          session,
+        );
+        setMessages((current) => {
+          if (current.some((item) => item.id === saved.id)) return current;
+          return [...current, saved];
+        });
+        setAttachmentsByMessageId((current) => ({
+          ...current,
+          [saved.id]: [attachment],
+        }));
+        applyConversationMessage({
+          type: "MESSAGE_CREATED",
+          roomId: saved.roomId,
+          messageId: saved.id,
+          userId: saved.senderId,
+          content: saved.content,
+          createdAt: saved.createdAt ?? undefined,
+        }, selectedRoomId);
+        setStatusMessage(null);
+        return true;
+      } catch (error) {
+        setStatusMessage(error instanceof Error ? error.message : "Không gửi được attachment.");
+        return false;
+      }
+    },
+    [applyConversationMessage, currentUserId, selectedRoomId, session],
   );
 
   const startDirectChatByPhone = useCallback(
@@ -311,7 +486,7 @@ export function useChatRooms(session: AuthSession | null) {
         setPendingInvites((current) => current.filter((item) => item.id !== inviteId));
         setRooms((current) => {
           const exists = current.some((item) => item.id === accepted.room.id);
-          return exists ? current : [accepted.room, ...current];
+          return exists ? current : sortRooms([accepted.room, ...current]);
         });
         setUserSummaries((current) => ({
           ...current,
@@ -325,7 +500,7 @@ export function useChatRooms(session: AuthSession | null) {
         setStartingChat(false);
       }
     },
-    [session],
+    [session, sortRooms],
   );
 
   const rejectInvite = useCallback(
@@ -348,6 +523,7 @@ export function useChatRooms(session: AuthSession | null) {
   return {
     connected,
     acceptInvite,
+    attachmentsByMessageId,
     currentUserId,
     loading,
     members,
@@ -359,8 +535,12 @@ export function useChatRooms(session: AuthSession | null) {
     rooms,
     selectedRoom,
     selectedRoomId,
+    sendAttachment,
     sendMessage,
-    setSelectedRoomId,
+    setSelectedRoomId: (roomId: string | null) => {
+      setSelectedRoomId(roomId);
+      if (roomId) markSelectedRoomRead(roomId);
+    },
     startDirectChatByPhone,
     startingChat,
     statusMessage,

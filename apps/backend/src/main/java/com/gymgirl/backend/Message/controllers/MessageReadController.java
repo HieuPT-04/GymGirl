@@ -26,6 +26,16 @@ public class MessageReadController {
         );
     }
 
+    @PostMapping("/rooms/{roomId}/read")
+    public ApiResponse<Void> markRoomAsRead(
+            @PathVariable UUID roomId,
+            @RequestParam UUID userId
+    ) {
+        messageReadService.markRoomAsRead(roomId, userId);
+
+        return ApiResponse.success("Đã đánh dấu hội thoại là đã đọc", null);
+    }
+
     @GetMapping("/{messageId}/reads")
     public ApiResponse<List<MessageRead>> getMessageReads(
             @PathVariable UUID messageId
