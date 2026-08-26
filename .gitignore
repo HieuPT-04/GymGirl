@@ -27,3 +27,4 @@ apps/**/.agents/
 apps/**/skills-lock.json
 packages/**/node_modules/
 packages/**/.env*
+apps/backend/firebase-service-account.json
