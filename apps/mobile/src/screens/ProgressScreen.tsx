@@ -1,8 +1,8 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { FadeUp, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
+import { FadeUp, NavGlyph, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
 import { FinalAssessment, Measurement } from '../data';
-import { colors, fonts, radii } from '../theme';
+import { colors, fonts, radii, shadow } from '../theme';
 
 export function ProgressScreen({
   completedCount,
@@ -44,6 +44,7 @@ export function ProgressScreen({
     { label: 'Bứt phá', count: 8, glyph: '↗' },
     { label: 'Về đích', count: 12, glyph: '♕' },
   ];
+  const currentMilestoneIndex = completedCount >= 12 ? 3 : completedCount >= 8 ? 2 : completedCount >= 4 ? 1 : 0;
   const weightPoints = measurements.slice().reverse().map((item) => Number.parseFloat(item.weight)).filter(Number.isFinite);
   const weightMin = weightPoints.length ? Math.min(...weightPoints) : 0;
   const weightMax = weightPoints.length ? Math.max(...weightPoints) : 0;
@@ -63,25 +64,30 @@ export function ProgressScreen({
 
       <FadeUp delay={80} style={styles.overviewCard}>
         <View style={styles.overviewGlow} />
-        <View style={styles.overviewCopy}>
-          <Text style={styles.overviewLabel}>▣  HÀNH TRÌNH CỦA BẠN</Text>
-          <Text style={styles.overviewTitle}>{journeyTitle}</Text>
-          <View style={styles.milestoneRow}>
-            {milestones.map((milestone, index) => {
-              const reached = hasPackage && completedCount >= milestone.count;
-              return (
-                <View key={milestone.label} style={styles.milestoneItem}>
-                  {index > 0 ? <View style={[styles.milestoneConnector, reached && styles.milestoneConnectorActive]} /> : null}
-                  <View style={[styles.milestoneIcon, reached && styles.milestoneIconActive]}><Text style={[styles.milestoneGlyph, reached && styles.milestoneGlyphActive]}>{milestone.glyph}</Text></View>
-                  <Text numberOfLines={1} style={[styles.milestoneLabel, reached && styles.milestoneLabelActive]}>{milestone.label}</Text>
-                  <Text style={[styles.milestoneCount, reached && styles.milestoneCountActive]}>{milestone.count} buổi</Text>
-                </View>
-              );
-            })}
+        <View style={styles.overviewWave} />
+        <View style={styles.overviewHeader}>
+          <View style={styles.overviewCopy}>
+            <View style={styles.overviewLabelRow}>
+              <View style={styles.overviewCalendarIcon}><NavGlyph type="calendar" active /></View>
+              <Text style={styles.overviewLabel}>HÀNH TRÌNH CỦA BẠN</Text>
+            </View>
+            <Text style={styles.overviewTitle}>{journeyTitle}</Text>
           </View>
+          <ProgressRing progress={progress} size={82} strokeWidth={5} value={`${Math.round(progress * 100)}%`} label={hasFinalResult ? 'đã đánh giá' : 'hoàn thành'} />
         </View>
-        <View style={styles.progressRingPosition}>
-          <ProgressRing progress={progress} size={94} value={`${Math.round(progress * 100)}%`} label={hasFinalResult ? 'đã đánh giá' : 'hoàn thành'} />
+        <View style={styles.milestoneRow}>
+          {milestones.map((milestone, index) => {
+            const active = index === currentMilestoneIndex;
+            const reached = index <= currentMilestoneIndex;
+            return (
+              <View key={milestone.label} style={styles.milestoneItem}>
+                {index > 0 ? <View style={[styles.milestoneConnector, reached && styles.milestoneConnectorActive]} /> : null}
+                <View style={[styles.milestoneIcon, active && styles.milestoneIconActive]}><Text style={[styles.milestoneGlyph, active && styles.milestoneGlyphActive]}>{milestone.glyph}</Text></View>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9} style={[styles.milestoneLabel, active && styles.milestoneLabelActive]}>{milestone.label}</Text>
+                <Text style={[styles.milestoneCount, active && styles.milestoneCountActive]}>{milestone.count} buổi</Text>
+              </View>
+            );
+          })}
         </View>
       </FadeUp>
 
@@ -154,28 +160,41 @@ export function ProgressScreen({
             <Text style={styles.chartDeltaText}>{`${(((weightPoints.at(-1)! - weightPoints[0]) / weightPoints[0]) * 100).toFixed(1)}%`}</Text>
           </View> : null}
         </View>
-        <View style={styles.chartCard}>
-          <View style={styles.chartLabels}>
-            <Text style={styles.chartAxis}>{weightMax ? weightMax.toFixed(1) : '—'}</Text>
-            <Text style={styles.chartAxis}>{weightMax ? ((weightMax + weightMin) / 2).toFixed(1) : '—'}</Text>
-            <Text style={styles.chartAxis}>{weightMin ? weightMin.toFixed(1) : '—'}</Text>
+        {weightPoints.length < 2 ? (
+          <View style={styles.chartEmptyCard}>
+            <View style={styles.chartEmptyDot} />
+            <View style={styles.chartEmptyCopy}>
+              <Text style={styles.chartEmptyTitle}>Chưa đủ dữ liệu để hiển thị xu hướng.</Text>
+              <Text style={styles.chartEmptyBody}>Thêm lần đo tiếp theo để bắt đầu theo dõi thay đổi.</Text>
+            </View>
           </View>
-          <View style={styles.chartCanvas}>
-            <View style={[styles.gridLine, { top: 8 }]} />
-            <View style={[styles.gridLine, { top: 58 }]} />
-            <View style={[styles.gridLine, { top: 108 }]} />
-            <Svg width="100%" height="128" viewBox="0 0 300 128">
-              {weightPoints.length > 1 && chartPath ? <Path d={chartPath} fill="none" stroke={colors.berry} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /> : null}
-              {weightPoints.length === 1 ? <Circle cx="150" cy="64" r="5" fill={colors.berry} /> : null}
-            </Svg>
-            {weightPoints.length === 1 ? <View style={styles.chartEmptyMessage}><Text style={styles.chartEmptyTitle}>Chưa đủ dữ liệu để hiển thị xu hướng.</Text><Text style={styles.chartEmptyBody}>Thêm lần đo tiếp theo để bắt đầu theo dõi thay đổi.</Text></View> : null}
+        ) : (
+          <View style={styles.chartCard}>
+            <View style={styles.chartLabels}>
+              <Text style={styles.chartAxis}>{weightMax.toFixed(1)}</Text>
+              <Text style={styles.chartAxis}>{((weightMax + weightMin) / 2).toFixed(1)}</Text>
+              <Text style={styles.chartAxis}>{weightMin.toFixed(1)}</Text>
+            </View>
+            <View style={styles.chartCanvas}>
+              <View style={[styles.gridLine, { top: 8 }]} />
+              <View style={[styles.gridLine, { top: 58 }]} />
+              <View style={[styles.gridLine, { top: 108 }]} />
+              <Svg width="100%" height="128" viewBox="0 0 300 128">
+                <Path d={chartPath} fill="none" stroke={colors.berry} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                {weightPoints.map((value, index) => {
+                  const cx = 8 + (284 * index) / (weightPoints.length - 1);
+                  const cy = weightMax === weightMin ? 64 : 18 + ((weightMax - value) / (weightMax - weightMin)) * 86;
+                  return <Circle key={`${value}-${index}`} cx={cx} cy={cy} r="4" fill={colors.berry} />;
+                })}
+              </Svg>
+            </View>
+            <View style={styles.chartDates}>
+              <Text style={styles.chartDate}>{measurements.at(-1)?.date ?? '—'}</Text>
+              <Text style={styles.chartDate}>{measurements.length > 2 ? measurements[Math.floor(measurements.length / 2)].date : ''}</Text>
+              <Text style={styles.chartDate}>{measurements[0]?.date ?? ''}</Text>
+            </View>
           </View>
-          <View style={styles.chartDates}>
-            <Text style={styles.chartDate}>{measurements.at(-1)?.date ?? '—'}</Text>
-            <Text style={styles.chartDate}>{measurements.length > 2 ? measurements[Math.floor(measurements.length / 2)].date : ''}</Text>
-            <Text style={styles.chartDate}>{measurements.length > 1 ? measurements[0]?.date : ''}</Text>
-          </View>
-        </View>
+        )}
       </FadeUp>
 
       <FadeUp delay={280} style={styles.section}>
@@ -245,28 +264,57 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   overviewCard: {
-    minHeight: 300,
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
-    marginTop: 28,
+    marginTop: 26,
     padding: 18,
     borderWidth: 1,
     borderColor: colors.line,
     overflow: 'hidden',
+    ...shadow,
   },
   overviewGlow: {
     position: 'absolute',
-    width: 142,
-    height: 142,
-    borderRadius: 71,
-    right: -72,
-    bottom: -76,
+    width: 126,
+    height: 126,
+    borderRadius: 63,
+    right: -62,
+    bottom: -78,
     backgroundColor: colors.berrySoft,
     opacity: 0.72,
   },
+  overviewWave: {
+    position: 'absolute',
+    width: 118,
+    height: 70,
+    borderRadius: 59,
+    right: -20,
+    bottom: -43,
+    backgroundColor: colors.coralSoft,
+    opacity: 0.38,
+    transform: [{ rotate: '-12deg' }],
+  },
+  overviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
   overviewCopy: {
-    width: '100%',
+    flex: 1,
+    paddingRight: 12,
     zIndex: 1,
+  },
+  overviewLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  overviewCalendarIcon: {
+    width: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ scale: 0.7 }],
   },
   overviewLabel: {
     color: colors.berry,
@@ -277,20 +325,15 @@ const styles = StyleSheet.create({
   overviewTitle: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 22,
-    lineHeight: 27,
-    marginTop: 10,
-  },
-  progressRingPosition: {
-    position: 'absolute',
-    right: 18,
-    top: 17,
+    fontSize: 18,
+    lineHeight: 23,
+    marginTop: 12,
   },
   milestoneRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 54,
-    paddingHorizontal: 1,
+    marginTop: 26,
+    paddingHorizontal: 0,
   },
   milestoneItem: {
     width: '24%',
@@ -322,8 +365,8 @@ const styles = StyleSheet.create({
   milestoneConnector: {
     position: 'absolute',
     top: 14,
-    left: -22,
-    width: 44,
+    left: -47,
+    width: 47,
     height: 1,
     backgroundColor: colors.line,
   },
@@ -420,8 +463,8 @@ const styles = StyleSheet.create({
   measureGuide: {
     borderRadius: radii.lg,
     backgroundColor: colors.berrySoft,
-    padding: 17,
-    marginTop: 16,
+    padding: 16,
+    marginTop: 18,
   },
   measureGuideTitle: {
     color: colors.ink,
@@ -460,12 +503,12 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     width: '48.5%',
-    minHeight: 112,
+    minHeight: 108,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    padding: 16,
+    padding: 15,
   },
   metricLabel: {
     color: colors.muted,
@@ -571,23 +614,38 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 9,
   },
-  chartEmptyMessage: {
-    position: 'absolute',
-    left: 12,
-    right: 4,
-    top: 28,
+  chartEmptyCard: {
+    minHeight: 104,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  chartEmptyDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.berry,
+    marginRight: 12,
+  },
+  chartEmptyCopy: {
+    flex: 1,
   },
   chartEmptyTitle: {
     color: colors.inkSoft,
-    fontFamily: fonts.medium,
-    fontSize: 11,
-    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    lineHeight: 17,
   },
   chartEmptyBody: {
     color: colors.muted,
     fontFamily: fonts.regular,
-    fontSize: 10,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 16,
     marginTop: 4,
   },
   historyCard: {
