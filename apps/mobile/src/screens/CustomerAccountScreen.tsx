@@ -149,7 +149,13 @@ export function CustomerAccountScreen({
   const isPackageActive = packageStatus === 'ACTIVE';
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+      alwaysBounceVertical={false}
+      overScrollMode="never"
+      contentContainerStyle={styles.content}
+    >
       <FadeUp>
         <Text style={styles.kicker}>TÀI KHOẢN</Text>
         <View style={styles.profileCardShell}>

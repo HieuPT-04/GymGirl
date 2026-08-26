@@ -51,6 +51,9 @@ export function HomeScreen({
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
+      bounces={false}
+      alwaysBounceVertical={false}
+      overScrollMode="never"
       contentContainerStyle={styles.content}
     >
       <FadeUp style={styles.header}>

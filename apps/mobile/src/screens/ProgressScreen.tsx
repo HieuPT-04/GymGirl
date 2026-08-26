@@ -55,7 +55,13 @@ export function ProgressScreen({
   }).join(' ');
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+      alwaysBounceVertical={false}
+      overScrollMode="never"
+      contentContainerStyle={styles.content}
+    >
       <FadeUp>
         <View style={styles.progressKickerRow}><Text style={styles.kicker}>TIẾN TRÌNH</Text><View style={styles.progressKickerLine} /></View>
         <Text style={styles.title}>Cơ thể đang kể một câu chuyện đẹp.</Text>
