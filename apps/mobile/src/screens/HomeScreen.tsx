@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BrandMark, FadeUp, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
+import { ImageBackground, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { BrandMark, FadeUp, PressScale, SectionTitle } from '../components/Primitives';
 import { ScheduleBooking } from '../data';
 import { colors, fonts, radii, shadow } from '../theme';
 
@@ -35,7 +36,11 @@ export function HomeScreen({
   const hasPackage = safeTotalSessions > 0;
   const resolvedPackageName = hasPackage ? (packageName ?? 'Gói đang hoạt động') : 'Chưa có gói hoạt động';
   const resolvedPackageDescription = hasPackage ? (packageDescription ?? `Gói ${safeTotalSessions} buổi đang hoạt động`) : 'Liên hệ quầy để kích hoạt gói mới';
-  const resolvedPackageCode = hasPackage ? (packageCode ?? '—') : '—';
+  const displayPackageDescription = hasPackage
+    ? packageDescription
+      ? `${safeTotalSessions} buổi · ${packageDescription}`
+      : `${safeTotalSessions} buổi`
+    : resolvedPackageDescription;
   const progress = hasPackage ? Math.min(completedCount / safeTotalSessions, 1) : 0;
   const remainingSessions = Math.max(safeTotalSessions - completedCount, 0);
   const availableToBook = Math.max(safeTotalSessions - completedCount - reservedCount, 0);
@@ -72,35 +77,34 @@ export function HomeScreen({
       </FadeUp>
 
       <FadeUp delay={80} style={styles.hero}>
-        <View style={styles.heroGlowOne} />
-        <View style={styles.heroGlowTwo} />
+        <ImageBackground
+          source={require('../../assets/images/home-hero-yoga-v2.png')}
+          resizeMode="cover"
+          style={styles.heroBackground}
+          imageStyle={styles.heroBackgroundImage}
+        />
         <View style={styles.heroCopy}>
-          <Text style={styles.heroTitle}>Mạnh hơn qua từng buổi tập.</Text>
-          <Text style={styles.heroBody}>{hasPackage ? `Bạn đã hoàn thành ${completedCount}/${safeTotalSessions} buổi trong gói hiện tại.` : 'Bạn chưa có gói đang hoạt động để đăng ký lịch tập.'}</Text>
+          <Text style={styles.heroTitle}>Mạnh hơn qua{`\n`}từng <Text style={styles.heroTitleAccent}>buổi tập.</Text></Text>
+          <Text style={styles.heroBody}>Hành trình của bạn vừa bắt đầu.</Text>
           <PressScale disabled={!canBook} onPress={onBook} style={[styles.heroButton, !canBook && styles.heroButtonDisabled]}>
-            <Text style={styles.heroButtonText}>{!hasPackage ? 'Chờ kích hoạt gói' : canBook ? 'Đăng ký lịch tập' : 'Đã giữ đủ số buổi'}</Text>
+            <Text style={styles.heroButtonText}>Đặt lịch tập</Text>
             <Text style={styles.heroButtonArrow}>→</Text>
           </PressScale>
         </View>
         <View style={styles.ringWrap}>
-          <ProgressRing progress={progress} size={88} strokeWidth={8} value={`${completedCount}/${safeTotalSessions}`} label="buổi tập" dark />
+          <HeroProgress progress={progress} completed={completedCount} total={safeTotalSessions} />
         </View>
       </FadeUp>
 
       <FadeUp delay={120} style={styles.packageCard}>
-        <View style={styles.packageTop}>
-          <View style={styles.packageCopy}>
-            <Text style={styles.packageLabel}>GÓI HIỆN TẠI</Text>
-            <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageName}>{resolvedPackageName.toUpperCase()}</Text>
-            <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageDesc}>{hasPackage ? `${safeTotalSessions} buổi · ` : ''}{resolvedPackageDescription}</Text>
-          </View>
-          <Text style={styles.packageCode} numberOfLines={2}>
-            {resolvedPackageCode}
-          </Text>
+        <View style={styles.packageCopy}>
+          <Text style={styles.packageLabel}>GÓI HIỆN TẠI</Text>
+          <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageName}>{resolvedPackageName}</Text>
+          <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageDesc}>{displayPackageDescription}</Text>
         </View>
         <View style={styles.statsGrid}>
           <View style={styles.statItem}>
-            <Text style={styles.statValue}>{completedCount}/{safeTotalSessions}</Text>
+            <Text style={styles.statValue}>{completedCount}</Text>
             <Text style={styles.statLabel}>Đã tập</Text>
           </View>
           <View style={styles.statItem}>
@@ -206,17 +210,39 @@ function getGreeting() {
   return 'Chào buổi tối';
 }
 
+function HeroProgress({ progress, completed, total }: { progress: number; completed: number; total: number }) {
+  const size = 92;
+  const strokeWidth = 3;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - progress);
+
+  return (
+    <View style={styles.heroProgress}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke="rgba(255,255,255,0.13)" strokeWidth={strokeWidth} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke="#E67996" strokeWidth={strokeWidth} fill="none" strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={dashOffset} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
+      <View style={styles.heroProgressValueRow}>
+        <Text style={styles.heroProgressCurrent}>{completed}</Text>
+        <Text style={styles.heroProgressTotal}> / {total}</Text>
+      </View>
+      <Text style={styles.heroProgressLabel}>buổi hoàn thành</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingHorizontal: 24,
+    paddingTop: 18,
     paddingBottom: 120,
+    gap: 24,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
     width: '100%',
   },
   brandRow: {
@@ -293,62 +319,56 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   hero: {
-    minHeight: 212,
-    backgroundColor: colors.ink,
-    borderRadius: radii.lg,
-    padding: 20,
+    aspectRatio: 1.6,
+    backgroundColor: '#171717',
+    borderRadius: radii.xl,
+    padding: 24,
     overflow: 'hidden',
-    marginBottom: 26,
     ...shadow,
   },
-  heroGlowOne: {
+  heroBackground: {
     position: 'absolute',
-    width: 166,
-    height: 166,
-    borderRadius: 83,
-    backgroundColor: colors.berryDeep,
-    right: -60,
-    top: -58,
-    opacity: 0.78,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
-  heroGlowTwo: {
-    position: 'absolute',
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    backgroundColor: colors.coral,
-    right: -38,
-    bottom: -48,
-    opacity: 0.26,
+  heroBackgroundImage: {
+    borderRadius: radii.xl,
   },
   heroCopy: {
     width: '64%',
-    zIndex: 2,
+    zIndex: 3,
   },
   heroTitle: {
     color: colors.white,
     fontFamily: fonts.bold,
-    fontSize: 27,
-    lineHeight: 30,
-    letterSpacing: -1,
+    fontSize: 24,
+    lineHeight: 28,
+    letterSpacing: -0.8,
+  },
+  heroTitleAccent: {
+    color: '#E67996',
   },
   heroBody: {
-    color: 'rgba(255,255,255,0.66)',
+    color: 'rgba(255,255,255,0.68)',
     fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 12,
   },
   heroButton: {
-    marginTop: 18,
+    marginTop: 20,
     alignSelf: 'flex-start',
-    height: 42,
-    paddingHorizontal: 15,
-    borderRadius: 14,
-    backgroundColor: colors.white,
+    height: 48,
+    minWidth: 144,
+    paddingHorizontal: 16,
+    borderRadius: 15,
+    backgroundColor: '#F7D9E1',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
+    gap: 14,
   },
   heroButtonDisabled: {
     opacity: 0.55,
@@ -366,41 +386,68 @@ const styles = StyleSheet.create({
   },
   ringWrap: {
     position: 'absolute',
-    right: 18,
-    top: 72,
+    right: 24,
+    top: 24,
+    zIndex: 4,
+  },
+  heroProgress: {
+    width: 92,
+    height: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroProgressValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    width: '100%',
+    marginTop: -2,
+  },
+  heroProgressCurrent: {
+    color: '#E67996',
+    fontFamily: fonts.bold,
+    fontSize: 25,
+    letterSpacing: -0.5,
+  },
+  heroProgressTotal: {
+    color: colors.white,
+    fontFamily: fonts.semiBold,
+    fontSize: 16,
+  },
+  heroProgressLabel: {
+    color: 'rgba(255,255,255,0.66)',
+    fontFamily: fonts.regular,
+    fontSize: 8,
+    marginTop: 1,
+    textAlign: 'center',
+    width: '100%',
   },
   section: {
-    marginBottom: 24,
+    paddingTop: 4,
   },
   packageCard: {
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    padding: 16,
-    marginBottom: 24,
+    padding: 24,
   },
   bookingGuide: {
     flexDirection: 'row',
     gap: 12,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     borderRadius: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 15,
-    marginTop: 12,
-    marginBottom: 24,
+    padding: 20,
     backgroundColor: colors.berrySoft,
   },
   bookingGuideIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: colors.berry,
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'flex-start',
-    marginTop: 1,
   },
   bookingGuideIconText: {
     color: colors.berry,
@@ -409,6 +456,7 @@ const styles = StyleSheet.create({
   },
   bookingGuideCopy: {
     flex: 1,
+    minWidth: 0,
   },
   bookingGuideTitle: {
     color: colors.berryDeep,
@@ -420,13 +468,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 18,
-    marginTop: 3,
-  },
-  packageTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
+    marginTop: 6,
   },
   packageCopy: {
     flex: 1,
@@ -443,7 +485,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 20,
     lineHeight: 25,
-    marginTop: 5,
+    marginTop: 6,
     flexShrink: 1,
   },
   packageDesc: {
@@ -451,28 +493,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 17,
-    marginTop: 3,
-  },
-  packageCode: {
-    color: colors.berry,
-    fontFamily: fonts.bold,
-    fontSize: 9,
-    lineHeight: 12,
-    textAlign: 'right',
-    flexShrink: 1,
-    maxWidth: 74,
+    marginTop: 6,
   },
   statsGrid: {
     flexDirection: 'row',
-    marginTop: 16,
+    marginTop: 20,
     gap: 8,
   },
   statItem: {
     flex: 1,
+    height: 72,
     borderRadius: 14,
     backgroundColor: colors.surfaceWarm,
-    paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   statValue: {
     color: colors.ink,
