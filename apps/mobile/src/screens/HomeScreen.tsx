@@ -57,12 +57,12 @@ export function HomeScreen({
       <FadeUp style={styles.header}>
         <View style={styles.brandRow}>
           <BrandMark />
-          <View>
+          <View style={styles.brandCopy}>
             <Text style={styles.eyebrow}>WOMEN GYM</Text>
-            <Text style={styles.greeting}>{greeting}, {customerName}</Text>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.greeting}>{greeting}, {customerName}</Text>
           </View>
         </View>
-        <PressScale onPress={onOpenNotifications} style={styles.notification}>
+        <PressScale onPress={onOpenNotifications} containerStyle={styles.notificationContainer} style={styles.notification}>
             <View style={styles.notificationDot} />
             <View style={styles.notificationBell}>
               <View style={styles.bellDome} />
@@ -91,8 +91,8 @@ export function HomeScreen({
         <View style={styles.packageTop}>
           <View style={styles.packageCopy}>
             <Text style={styles.packageLabel}>GÓI HIỆN TẠI</Text>
-            <Text style={styles.packageName}>{resolvedPackageName.toUpperCase()}</Text>
-            <Text style={styles.packageDesc}>{hasPackage ? `${safeTotalSessions} buổi · ` : ''}{resolvedPackageDescription}</Text>
+            <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageName}>{resolvedPackageName.toUpperCase()}</Text>
+            <Text numberOfLines={2} ellipsizeMode="tail" style={styles.packageDesc}>{hasPackage ? `${safeTotalSessions} buổi · ` : ''}{resolvedPackageDescription}</Text>
           </View>
           <Text style={styles.packageCode} numberOfLines={2}>
             {resolvedPackageCode}
@@ -136,8 +136,8 @@ export function HomeScreen({
             </View>
             <View style={styles.upcomingDivider} />
             <View style={styles.upcomingInfo}>
-              <Text style={styles.upcomingTime}>{nextBooking.time}</Text>
-              <Text style={styles.upcomingMeta}>{nextBooking.day} · {nextBooking.room}</Text>
+              <Text numberOfLines={1} style={styles.upcomingTime}>{nextBooking.time}</Text>
+              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.upcomingMeta}>{nextBooking.day} · {nextBooking.room}</Text>
               <View style={styles.statusRow}>
                 <View style={styles.statusDot} />
                 <Text style={styles.statusText}>{nextBooking.status}</Text>
@@ -217,11 +217,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 18,
+    width: '100%',
   },
   brandRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginRight: 12,
+  },
+  brandCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   eyebrow: {
     color: colors.berry,
@@ -234,6 +242,12 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.semiBold,
     fontSize: 17,
+    flexShrink: 1,
+  },
+  notificationContainer: {
+    width: 42,
+    height: 42,
+    flexShrink: 0,
   },
   notification: {
     width: 42,
@@ -525,6 +539,7 @@ const styles = StyleSheet.create({
   },
   upcomingInfo: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   upcomingTime: {
@@ -562,6 +577,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceWarm,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   chevronText: {
     color: colors.ink,
