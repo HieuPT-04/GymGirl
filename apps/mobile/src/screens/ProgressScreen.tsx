@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { FadeUp, PressScale, ProgressRing, SectionTitle } from '../components/Primitives';
 import { FinalAssessment, Measurement } from '../data';
 import { colors, fonts, radii } from '../theme';
@@ -26,27 +26,24 @@ export function ProgressScreen({
   const packageTotal = Math.max(totalSessions, 0);
   const hasPackage = packageTotal > 0;
   const progress = packageTotal ? Math.min(completedCount / packageTotal, 1) : 0;
-  const remaining = Math.max(packageTotal - completedCount, 0);
   const finalResult = finalAssessment?.status === 'COMPLETED' ? finalAssessment.final : undefined;
   const previousAssessments = assessmentHistory.filter((assessment) => assessment.id !== finalAssessment?.id);
   const hasFinalResult = Boolean(finalResult);
   const initialResult = finalAssessment?.initial ?? currentMetrics;
-  const displayedResult = finalResult ?? initialResult;
-  const metricCards = displayedResult ? [
-    { id: 'weight', label: 'Cân nặng', value: displayedResult.weight, unit: 'kg', initial: initialResult?.weight },
-    { id: 'height', label: 'Chiều cao', value: initialResult?.height ?? 0, unit: 'cm', initial: initialResult?.height },
-    { id: 'waist', label: 'Vòng eo', value: displayedResult.waist, unit: 'cm', initial: initialResult?.waist },
-    { id: 'chest', label: 'Vòng ngực', value: displayedResult.chest, unit: 'cm', initial: initialResult?.chest },
-    { id: 'hip', label: 'Vòng mông', value: displayedResult.hip, unit: 'cm', initial: initialResult?.hip },
-    { id: 'fat', label: 'Phần trăm mỡ', value: displayedResult.bodyFat, unit: '%', initial: initialResult?.bodyFat },
-    { id: 'muscle', label: 'Khối lượng cơ', value: displayedResult.muscle, unit: 'kg', initial: initialResult?.muscle },
+  const metricCards = initialResult ? [
+    { id: 'weight', label: 'Cân nặng', value: initialResult.weight, unit: 'kg' },
+    { id: 'height', label: 'Chiều cao', value: initialResult.height, unit: 'cm' },
+    { id: 'waist', label: 'Vòng eo', value: initialResult.waist, unit: 'cm' },
+    { id: 'chest', label: 'Vòng ngực', value: initialResult.chest, unit: 'cm' },
+    { id: 'hip', label: 'Vòng mông', value: initialResult.hip, unit: 'cm' },
   ].filter((metric) => metric.value > 0) : [];
-  const formatDelta = (value: number, initial?: number) => {
-    if (!finalResult || initial == null) return 'mốc đầu gói';
-    const delta = value - initial;
-    if (Math.abs(delta) < 0.05) return 'ổn định';
-    return `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(1).replace('.0', '')}`;
-  };
+  const journeyTitle = !hasPackage ? 'Sẵn sàng bắt đầu' : completedCount >= packageTotal ? 'Bạn đã hoàn thành hành trình' : completedCount >= 8 ? 'Bạn đang ở chặng Bứt phá' : completedCount >= 4 ? 'Bạn đang ở chặng Tăng tốc' : completedCount > 0 ? 'Bạn đã bắt đầu hành trình' : 'Sẵn sàng bắt đầu';
+  const milestones = [
+    { label: 'Khởi động', count: 0, glyph: '⚑' },
+    { label: 'Tăng tốc', count: 4, glyph: 'ϟ' },
+    { label: 'Bứt phá', count: 8, glyph: '↗' },
+    { label: 'Về đích', count: 12, glyph: '♕' },
+  ];
   const weightPoints = measurements.slice().reverse().map((item) => Number.parseFloat(item.weight)).filter(Number.isFinite);
   const weightMin = weightPoints.length ? Math.min(...weightPoints) : 0;
   const weightMax = weightPoints.length ? Math.max(...weightPoints) : 0;
@@ -67,13 +64,25 @@ export function ProgressScreen({
       <FadeUp delay={80} style={styles.overviewCard}>
         <View style={styles.overviewGlow} />
         <View style={styles.overviewCopy}>
-          <Text style={styles.overviewLabel}>{hasFinalResult ? 'GÓI ĐÃ HOÀN THÀNH' : hasPackage ? `HÀNH TRÌNH ${packageTotal} BUỔI` : 'CHƯA CÓ GÓI HOẠT ĐỘNG'}</Text>
-          <Text style={styles.overviewTitle}>{hasFinalResult ? 'Kết quả của bạn đã sẵn sàng.' : hasPackage ? `Bạn đang ở buổi thứ ${completedCount}.` : 'Bắt đầu hành trình mới.'}</Text>
-          <Text style={styles.overviewBody}>
-            {hasFinalResult ? `Đã đánh giá ngày ${finalAssessment!.completedAt}. Xem lại thay đổi của bạn bên dưới.` : !hasPackage ? 'Liên hệ quầy để mua gói và ghi nhận số đo ban đầu.' : remaining > 0 ? `Còn ${remaining} buổi trước khi mở đo cuối gói.` : `Đã đủ ${packageTotal} buổi — chờ PT đo số liệu cuối gói.`}
-          </Text>
+          <Text style={styles.overviewLabel}>▣  HÀNH TRÌNH CỦA BẠN</Text>
+          <Text style={styles.overviewTitle}>{journeyTitle}</Text>
+          <View style={styles.milestoneRow}>
+            {milestones.map((milestone, index) => {
+              const reached = hasPackage && completedCount >= milestone.count;
+              return (
+                <View key={milestone.label} style={styles.milestoneItem}>
+                  {index > 0 ? <View style={[styles.milestoneConnector, reached && styles.milestoneConnectorActive]} /> : null}
+                  <View style={[styles.milestoneIcon, reached && styles.milestoneIconActive]}><Text style={[styles.milestoneGlyph, reached && styles.milestoneGlyphActive]}>{milestone.glyph}</Text></View>
+                  <Text numberOfLines={1} style={[styles.milestoneLabel, reached && styles.milestoneLabelActive]}>{milestone.label}</Text>
+                  <Text style={[styles.milestoneCount, reached && styles.milestoneCountActive]}>{milestone.count} buổi</Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
-        <ProgressRing progress={progress} size={94} value={`${Math.round(progress * 100)}%`} label={hasFinalResult ? 'đã đánh giá' : 'hoàn thành'} dark />
+        <View style={styles.progressRingPosition}>
+          <ProgressRing progress={progress} size={94} value={`${Math.round(progress * 100)}%`} label={hasFinalResult ? 'đã đánh giá' : 'hoàn thành'} />
+        </View>
       </FadeUp>
 
       {hasFinalResult ? (
@@ -121,18 +130,14 @@ export function ProgressScreen({
       ) : null}
 
       <FadeUp delay={150} style={styles.section}>
-        <SectionTitle title="Thay đổi nổi bật" />
+        <SectionTitle title="Chỉ số ban đầu" />
         <View style={styles.metricsGrid}>
           {metricCards.map((metric, index) => (
-            <View key={metric.id} style={[styles.metricCard, index === 0 && styles.metricCardPrimary]}>
-              <Text style={[styles.metricLabel, index === 0 && styles.metricLabelPrimary]}>{metric.label}</Text>
+            <View key={metric.id} style={styles.metricCard}>
+              <Text style={styles.metricLabel}>{metric.label}</Text>
               <View style={styles.metricValueRow}>
-                <Text style={[styles.metricValue, index === 0 && styles.metricValuePrimary]}>{metric.value.toFixed(1).replace('.0', '')}</Text>
-                <Text style={[styles.metricUnit, index === 0 && styles.metricUnitPrimary]}>{metric.unit}</Text>
-              </View>
-              <View style={[styles.deltaBadge, index === 0 && styles.deltaBadgePrimary]}>
-                <Text style={[styles.deltaText, index === 0 && styles.deltaTextPrimary]}>{formatDelta(metric.value, metric.initial)}</Text>
-                {finalResult && <Text style={[styles.deltaCaption, index === 0 && styles.deltaCaptionPrimary]}> từ đầu gói</Text>}
+                <Text style={styles.metricValue}>{metric.value.toFixed(1).replace('.0', '')}</Text>
+                <Text style={styles.metricUnit}>{metric.unit}</Text>
               </View>
             </View>
           ))}
@@ -145,9 +150,9 @@ export function ProgressScreen({
             <Text style={styles.chartTitle}>Cân nặng</Text>
             <Text style={styles.chartSubtitle}>{measurements.length > 1 ? `${measurements.at(-1)?.date} — ${measurements[0]?.date}` : measurements[0]?.date ?? 'Chưa có số đo'}</Text>
           </View>
-          <View style={styles.chartDelta}>
-            <Text style={styles.chartDeltaText}>{weightPoints.length > 1 && weightPoints[0] ? `${(((weightPoints.at(-1)! - weightPoints[0]) / weightPoints[0]) * 100).toFixed(1)}%` : 'Mốc đầu'}</Text>
-          </View>
+          {weightPoints.length > 1 && weightPoints[0] ? <View style={styles.chartDelta}>
+            <Text style={styles.chartDeltaText}>{`${(((weightPoints.at(-1)! - weightPoints[0]) / weightPoints[0]) * 100).toFixed(1)}%`}</Text>
+          </View> : null}
         </View>
         <View style={styles.chartCard}>
           <View style={styles.chartLabels}>
@@ -160,8 +165,10 @@ export function ProgressScreen({
             <View style={[styles.gridLine, { top: 58 }]} />
             <View style={[styles.gridLine, { top: 108 }]} />
             <Svg width="100%" height="128" viewBox="0 0 300 128">
-              {chartPath ? <Path d={chartPath} fill="none" stroke={colors.berry} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /> : null}
+              {weightPoints.length > 1 && chartPath ? <Path d={chartPath} fill="none" stroke={colors.berry} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /> : null}
+              {weightPoints.length === 1 ? <Circle cx="150" cy="64" r="5" fill={colors.berry} /> : null}
             </Svg>
+            {weightPoints.length === 1 ? <View style={styles.chartEmptyMessage}><Text style={styles.chartEmptyTitle}>Chưa đủ dữ liệu để hiển thị xu hướng.</Text><Text style={styles.chartEmptyBody}>Thêm lần đo tiếp theo để bắt đầu theo dõi thay đổi.</Text></View> : null}
           </View>
           <View style={styles.chartDates}>
             <Text style={styles.chartDate}>{measurements.at(-1)?.date ?? '—'}</Text>
@@ -238,13 +245,13 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   overviewCard: {
-    minHeight: 174,
-    backgroundColor: colors.ink,
+    minHeight: 300,
+    backgroundColor: colors.surface,
     borderRadius: radii.xl,
     marginTop: 28,
-    padding: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.line,
     overflow: 'hidden',
   },
   overviewGlow: {
@@ -254,33 +261,93 @@ const styles = StyleSheet.create({
     borderRadius: 71,
     right: -72,
     bottom: -76,
-    backgroundColor: colors.berryDeep,
-    opacity: 0.58,
+    backgroundColor: colors.berrySoft,
+    opacity: 0.72,
   },
   overviewCopy: {
-    flex: 1,
-    paddingRight: 12,
+    width: '100%',
     zIndex: 1,
   },
   overviewLabel: {
-    color: colors.coral,
+    color: colors.berry,
     fontFamily: fonts.bold,
     fontSize: 9,
     letterSpacing: 1.3,
   },
   overviewTitle: {
-    color: colors.white,
+    color: colors.ink,
     fontFamily: fonts.bold,
     fontSize: 22,
     lineHeight: 27,
-    marginTop: 8,
+    marginTop: 10,
   },
-  overviewBody: {
-    color: 'rgba(255,255,255,0.56)',
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
+  progressRingPosition: {
+    position: 'absolute',
+    right: 18,
+    top: 17,
+  },
+  milestoneRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 54,
+    paddingHorizontal: 1,
+  },
+  milestoneItem: {
+    width: '24%',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  milestoneIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  milestoneIconActive: {
+    backgroundColor: colors.berry,
+    borderColor: colors.berry,
+  },
+  milestoneGlyph: {
+    color: colors.muted,
+    fontFamily: fonts.bold,
+    fontSize: 15,
+  },
+  milestoneGlyphActive: {
+    color: colors.white,
+  },
+  milestoneConnector: {
+    position: 'absolute',
+    top: 14,
+    left: -22,
+    width: 44,
+    height: 1,
+    backgroundColor: colors.line,
+  },
+  milestoneConnectorActive: {
+    backgroundColor: colors.berry,
+  },
+  milestoneLabel: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 10,
     marginTop: 7,
+  },
+  milestoneLabelActive: {
+    color: colors.berry,
+    fontFamily: fonts.semiBold,
+  },
+  milestoneCount: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 9,
+    marginTop: 3,
+  },
+  milestoneCountActive: {
+    color: colors.berry,
   },
   section: {
     marginTop: 28,
@@ -352,7 +419,7 @@ const styles = StyleSheet.create({
   },
   measureGuide: {
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceWarm,
+    backgroundColor: colors.berrySoft,
     padding: 17,
     marginTop: 16,
   },
@@ -365,7 +432,7 @@ const styles = StyleSheet.create({
   measureGuideButton: {
     height: 42,
     borderRadius: 14,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.berry,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 12,
@@ -393,24 +460,17 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     width: '48.5%',
-    minHeight: 128,
+    minHeight: 112,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     padding: 16,
   },
-  metricCardPrimary: {
-    backgroundColor: colors.berry,
-    borderColor: colors.berry,
-  },
   metricLabel: {
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 12,
-  },
-  metricLabelPrimary: {
-    color: 'rgba(255,255,255,0.68)',
   },
   metricValueRow: {
     flexDirection: 'row',
@@ -423,45 +483,11 @@ const styles = StyleSheet.create({
     fontSize: 31,
     letterSpacing: -0.8,
   },
-  metricValuePrimary: {
-    color: colors.white,
-  },
   metricUnit: {
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 12,
     marginLeft: 4,
-  },
-  metricUnitPrimary: {
-    color: 'rgba(255,255,255,0.62)',
-  },
-  deltaBadge: {
-    alignSelf: 'flex-start',
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  deltaBadgePrimary: {
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  deltaText: {
-    color: colors.success,
-    fontFamily: fonts.semiBold,
-    fontSize: 11,
-  },
-  deltaTextPrimary: {
-    color: colors.white,
-  },
-  deltaCaption: {
-    color: colors.muted,
-    fontFamily: fonts.regular,
-    fontSize: 10,
-  },
-  deltaCaptionPrimary: {
-    color: 'rgba(255,255,255,0.56)',
   },
   chartHeader: {
     flexDirection: 'row',
@@ -514,6 +540,7 @@ const styles = StyleSheet.create({
   chartCanvas: {
     flex: 1,
     height: 128,
+    position: 'relative',
   },
   gridLine: {
     position: 'absolute',
@@ -543,6 +570,25 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.regular,
     fontSize: 9,
+  },
+  chartEmptyMessage: {
+    position: 'absolute',
+    left: 12,
+    right: 4,
+    top: 28,
+  },
+  chartEmptyTitle: {
+    color: colors.inkSoft,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  chartEmptyBody: {
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 4,
   },
   historyCard: {
     backgroundColor: colors.surface,
