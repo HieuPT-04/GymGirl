@@ -27,7 +27,7 @@ class ApplicationPropertiesValidationTest {
                 LocalTime.of(22, 0)
         ))).isEmpty();
         assertThat(validator.validate(
-                new SchedulerProperties("Asia/Ho_Chi_Minh", 120)
+                new SchedulerProperties("Asia/Ho_Chi_Minh", 30)
         )).isEmpty();
         assertThat(validator.validate(
                 new OutboxProperties(20, 5, 30, 300)

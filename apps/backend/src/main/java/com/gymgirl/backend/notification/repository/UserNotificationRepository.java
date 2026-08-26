@@ -21,4 +21,11 @@ public interface UserNotificationRepository
     List<UserNotification> findAllByUserAccountIdAndReadAtIsNull(
             UUID userAccountId
     );
+
+    boolean existsByUserAccountIdAndTypeAndTargetTypeAndTargetId(
+            UUID userAccountId,
+            String type,
+            String targetType,
+            String targetId
+    );
 }

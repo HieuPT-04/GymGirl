@@ -66,4 +66,9 @@ public class UserDeviceService {
         return repository
                 .findAllByUserAccountIdAndActiveTrue(userAccountId);
     }
+
+    @Transactional
+    public void deactivateToken(String fcmToken) {
+        repository.deactivateToken(fcmToken, Instant.now());
+    }
 }

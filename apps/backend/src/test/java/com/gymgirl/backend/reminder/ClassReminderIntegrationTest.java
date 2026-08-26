@@ -30,9 +30,9 @@ class ClassReminderIntegrationTest {
     private static final UUID PLAN_ID =
             UUID.fromString("00000000-0000-0000-0000-000000001501");
     private static final Instant NOW =
-            Instant.parse("2026-07-27T09:00:00Z");
+            Instant.parse("2026-07-27T02:00:00Z");
     private static final Instant CLASS_START =
-            Instant.parse("2026-07-27T11:00:00Z");
+            Instant.parse("2026-07-27T02:30:00Z");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES =
@@ -171,6 +171,33 @@ class ClassReminderIntegrationTest {
                 Integer.class,
                 "class-reminder:user:" + cancelledBookingId
         )).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                """
+                SELECT payload ->> 'title'
+                FROM outbox_events
+                WHERE event_type = 'CLASS_REMINDER_USER'
+                """,
+                String.class
+        )).isEqualTo("⏰ Sắp đến giờ tập");
+        assertThat(jdbcTemplate.queryForObject(
+                """
+                SELECT payload ->> 'body'
+                FROM outbox_events
+                WHERE event_type = 'CLASS_REMINDER_USER'
+                """,
+                String.class
+        )).isEqualTo(
+                "Bạn có lịch tập \"Gói nhóm 1 PT / tối đa 5 khách\" lúc 09:30. "
+                        + "Còn 30 phút nữa, hãy chuẩn bị nhé!"
+        );
+        assertThat(jdbcTemplate.queryForObject(
+                """
+                SELECT payload ->> 'type'
+                FROM outbox_events
+                WHERE event_type = 'CLASS_REMINDER_USER'
+                """,
+                String.class
+        )).isEqualTo("WORKOUT_REMINDER");
     }
 
     private CustomerPackageSeed seedCustomerPackage(String prefix) {

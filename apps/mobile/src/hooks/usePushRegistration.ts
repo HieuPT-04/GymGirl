@@ -9,6 +9,8 @@ import {
 import type { AuthSession } from "../types/api";
 
 const PUSH_TOKEN_KEY = "women-gym-push-token-v1";
+let activeRegistrationKey: string | null = null;
+let activeRegistrationPromise: Promise<void> | null = null;
 
 const saveRegisteredToken = (token: PushDeviceToken | null) =>
   token
@@ -26,6 +28,37 @@ const readRegisteredToken = async () => {
   }
 };
 
+const registrationKeyFor = (token: PushDeviceToken, session: AuthSession) =>
+  `${session.accessToken}:${token.platform}:${token.token}`;
+
+async function registerPushTokenOnce(token: PushDeviceToken, session: AuthSession) {
+  const registered = await readRegisteredToken();
+  if (
+    registered?.token === token.token &&
+    registered.platform === token.platform
+  ) {
+    return;
+  }
+
+  const registrationKey = registrationKeyFor(token, session);
+  if (activeRegistrationKey === registrationKey && activeRegistrationPromise) {
+    return activeRegistrationPromise;
+  }
+
+  activeRegistrationKey = registrationKey;
+  activeRegistrationPromise = deviceApi
+    .registerDevice(token.token, token.platform, session)
+    .then(() => saveRegisteredToken(token))
+    .finally(() => {
+      if (activeRegistrationKey === registrationKey) {
+        activeRegistrationKey = null;
+        activeRegistrationPromise = null;
+      }
+    });
+
+  return activeRegistrationPromise;
+}
+
 export function usePushRegistration(session: AuthSession | null) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -38,8 +71,7 @@ export function usePushRegistration(session: AuthSession | null) {
       try {
         const push = await getPushDeviceToken();
         if (!push || cancelled) return;
-        await deviceApi.registerDevice(push.token, push.platform, session);
-        await saveRegisteredToken(push);
+        await registerPushTokenOnce(push, session);
       } catch (error) {
         console.log("Push registration failed", error);
       }
@@ -54,9 +86,7 @@ export function usePushRegistration(session: AuthSession | null) {
     const subscription = subscribePushTokenRefresh((push) => {
       const currentSession = sessionRef.current;
       if (!currentSession) return;
-      void deviceApi
-        .registerDevice(push.token, push.platform, currentSession)
-        .then(() => saveRegisteredToken(push))
+      void registerPushTokenOnce(push, currentSession)
         .catch((error) =>
           console.log("Push token refresh registration failed", error),
         );
@@ -72,4 +102,3 @@ export async function deregisterCachedPushToken(session: AuthSession | null) {
   await deviceApi.deregisterDevice(push.token, session);
   await saveRegisteredToken(null);
 }
-

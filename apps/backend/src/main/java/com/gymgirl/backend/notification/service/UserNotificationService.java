@@ -43,6 +43,29 @@ public class UserNotificationService {
         ));
     }
 
+    @Transactional
+    public void createIfAbsent(
+            UUID userAccountId,
+            UUID branchId,
+            String type,
+            String title,
+            String body,
+            String targetType,
+            String targetId
+    ) {
+        if (targetType != null
+                && targetId != null
+                && repository.existsByUserAccountIdAndTypeAndTargetTypeAndTargetId(
+                        userAccountId,
+                        type,
+                        targetType,
+                        targetId
+                )) {
+            return;
+        }
+        create(userAccountId, branchId, type, title, body, targetType, targetId);
+    }
+
     @Transactional(readOnly = true)
     public List<UserNotificationResponse> mine(UUID actorId) {
         return repository.findTop50ByUserAccountIdOrderByCreatedAtDesc(actorId)
