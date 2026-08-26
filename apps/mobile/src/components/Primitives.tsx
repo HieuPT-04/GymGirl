@@ -170,13 +170,17 @@ export function SegmentedControl({
   options,
   value,
   onChange,
+  displayLabels,
+  variant = 'default',
 }: {
   options: string[];
   value: string;
   onChange: (value: string) => void;
+  displayLabels?: Record<string, string>;
+  variant?: 'default' | 'underline';
 }) {
   return (
-    <View style={styles.segmented}>
+    <View style={[styles.segmented, variant === 'underline' && styles.segmentedUnderline]}>
       {options.map((option) => {
         const active = value === option;
         return (
@@ -184,9 +188,10 @@ export function SegmentedControl({
             key={option}
             accessibilityRole="button"
             onPress={() => onChange(option)}
-            style={[styles.segment, active && styles.segmentActive]}
+            style={[styles.segment, variant === 'underline' && styles.segmentUnderline, active && (variant === 'underline' ? styles.segmentUnderlineActive : styles.segmentActive)]}
           >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.86} style={[styles.segmentText, variant === 'underline' && styles.segmentUnderlineText, active && (variant === 'underline' ? styles.segmentUnderlineTextActive : styles.segmentTextActive)]}>{displayLabels?.[option] ?? option}</Text>
+            {variant === 'underline' && active ? <View style={styles.segmentIndicator} /> : null}
           </Pressable>
         );
       })}
@@ -321,12 +326,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceWarm,
     borderRadius: radii.md,
   },
+  segmentedUnderline: {
+    padding: 3,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.lg,
+  },
   segment: {
     flex: 1,
     minHeight: 42,
     paddingVertical: 9,
     alignItems: 'center',
     borderRadius: 14,
+  },
+  segmentUnderline: {
+    minHeight: 38,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    justifyContent: 'center',
+  },
+  segmentUnderlineActive: {
+    backgroundColor: 'transparent',
   },
   segmentActive: {
     backgroundColor: colors.surface,
@@ -335,6 +356,22 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 12,
+  },
+  segmentUnderlineText: {
+    fontSize: 11,
+    color: colors.muted,
+  },
+  segmentUnderlineTextActive: {
+    color: colors.berry,
+    fontFamily: fonts.semiBold,
+  },
+  segmentIndicator: {
+    position: 'absolute',
+    bottom: 1,
+    width: 22,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: colors.berry,
   },
   segmentTextActive: {
     color: colors.ink,

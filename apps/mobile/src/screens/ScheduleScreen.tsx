@@ -38,11 +38,17 @@ export function ScheduleScreen({
       <FadeUp>
         <Text style={styles.kicker}>LỊCH CỦA TÔI</Text>
         <Text style={styles.title}>Mọi buổi tập, một nơi.</Text>
-        <Text style={styles.subtitle}>Đã đăng ký là chờ phân PT; đã xác nhận nghĩa là PT cho buổi đó đã sẵn sàng.</Text>
+        <Text style={styles.subtitle}>Quản lý lịch tập và theo dõi trạng thái PT của bạn tại đây.</Text>
       </FadeUp>
 
       <FadeUp delay={70} style={styles.segmentWrap}>
-        <SegmentedControl options={['Sắp tới', 'Đã hoàn thành', 'Đã hủy', 'Không đến']} value={mode} onChange={onModeChange} />
+        <SegmentedControl
+          options={['Sắp tới', 'Đã hoàn thành', 'Đã hủy', 'Không đến']}
+          displayLabels={{ 'Đã hoàn thành': 'Hoàn thành', 'Không đến': 'Vắng' }}
+          variant="underline"
+          value={mode}
+          onChange={onModeChange}
+        />
       </FadeUp>
 
       {mode === 'Sắp tới' ? (
@@ -64,14 +70,19 @@ export function ScheduleScreen({
                   </View>
                 </View>
                 <View style={styles.cardDivider} />
-                <View style={styles.detailRow}>
-                  <View style={styles.detailGroup}>
-                    <Text style={styles.detailLabel}>ĐIỀU PHỐI</Text>
-                    <Text style={styles.detailValue}>{item.room}</Text>
+                <View style={styles.ptStatusBlock}>
+                  <View style={styles.ptStatusIcon} accessibilityLabel="Trạng thái PT">
+                    <View style={styles.ptStatusHead} />
+                    <View style={styles.ptStatusShoulders} />
                   </View>
-                  <View style={styles.detailGroup}>
-                    <Text style={styles.detailLabel}>PT BUỔI NÀY</Text>
-                    <Text style={styles.detailValue}>{item.coach}</Text>
+                  <View style={styles.ptStatusCopy}>
+                    <Text style={styles.detailLabel}>TRẠNG THÁI PT</Text>
+                    <Text style={styles.detailValue}>
+                      {item.rawStatus === 'ASSIGNED' && item.coach && item.coach !== 'PT sẽ được thông báo' ? item.coach : 'Đang sắp xếp PT'}
+                    </Text>
+                    <Text style={styles.ptStatusHint}>
+                      {item.rawStatus === 'ASSIGNED' ? 'PT đã được xác nhận cho buổi này.' : 'Bạn sẽ được thông báo khi có PT.'}
+                    </Text>
                   </View>
                 </View>
                 <View style={styles.cardActions}>
@@ -88,12 +99,19 @@ export function ScheduleScreen({
           )) : (
             <FadeUp delay={130} style={styles.emptyCard}>
               <View style={styles.emptyCalendar}>
-                <Text style={styles.emptyCalendarText}>+</Text>
+                <View style={styles.emptyCalendarFrame}>
+                  <View style={styles.emptyCalendarTop} />
+                  <View style={styles.emptyCalendarLine} />
+                  <View style={styles.emptyCalendarGrid}>
+                    <View style={styles.emptyCalendarDot} /><View style={styles.emptyCalendarDot} /><View style={styles.emptyCalendarDot} />
+                    <View style={styles.emptyCalendarDot} /><View style={styles.emptyCalendarDot} /><View style={styles.emptyCalendarDot} />
+                  </View>
+                </View>
               </View>
               <Text style={styles.emptyTitle}>Bạn chưa có lịch sắp tới</Text>
-              <Text style={styles.emptyText}>Chọn một khung giờ còn chỗ để giữ lịch tập tiếp theo.</Text>
+              <Text style={styles.emptyText}>Chọn một khung giờ phù hợp để giữ chỗ cho buổi tập tiếp theo.</Text>
               <PressScale onPress={onBook} style={styles.emptyButton}>
-                <Text style={styles.emptyButtonText}>Đặt lịch mới</Text>
+                <Text style={styles.emptyButtonText}>Đặt lịch mới</Text><Text style={styles.emptyButtonArrow}>→</Text>
               </PressScale>
             </FadeUp>
           )}
@@ -101,7 +119,10 @@ export function ScheduleScreen({
             <View style={styles.noticeMark}>
               <Text style={styles.noticeMarkText}>i</Text>
             </View>
-            <Text style={styles.noticeText}>Bạn có thể hủy trước giờ tập. Chính sách trừ buổi được áp dụng theo quy định phòng gym.</Text>
+            <View style={styles.noticeCopy}>
+              <Text style={styles.noticeTitle}>Linh hoạt theo lịch của bạn</Text>
+              <Text style={styles.noticeText}>Bạn có thể hủy trước giờ tập. Chính sách trừ buổi được áp dụng theo quy định phòng gym.</Text>
+            </View>
           </FadeUp>
         </View>
       ) : mode === 'Đã hoàn thành' ? (
@@ -193,7 +214,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 10,
-    maxWidth: 330,
+    maxWidth: 350,
   },
   segmentWrap: {
     marginTop: 28,
@@ -269,18 +290,41 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
     marginVertical: 18,
   },
-  detailRow: {
+  ptStatusBlock: {
     flexDirection: 'row',
-    gap: 10,
-  },
-  detailGroup: {
-    flex: 1,
-    minHeight: 68,
+    alignItems: 'center',
     borderRadius: 15,
     backgroundColor: '#FCF6F3',
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    padding: 14,
+  },
+  ptStatusIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.coralSoft,
+    alignItems: 'center',
     justifyContent: 'center',
+  },
+  ptStatusHead: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.berry,
+    marginBottom: 4,
+  },
+  ptStatusShoulders: {
+    width: 25,
+    height: 13,
+    borderWidth: 2,
+    borderColor: colors.berry,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 13,
+    borderTopRightRadius: 13,
+  },
+  ptStatusCopy: {
+    flex: 1,
+    marginLeft: 12,
   },
   detailLabel: {
     color: colors.muted,
@@ -295,6 +339,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
+  ptStatusHint: {
+    color: colors.inkSoft,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 3,
+  },
   cardActions: {
     flexDirection: 'row',
     gap: 10,
@@ -308,12 +359,13 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: '#E8D9D5',
+    borderColor: '#E7C5CF',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   secondaryText: {
-    color: colors.inkSoft,
+    color: colors.berry,
     fontFamily: fonts.semiBold,
     fontSize: 13,
   },
@@ -354,7 +406,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     padding: 16,
-    borderRadius: 18,
+    borderRadius: 20,
     backgroundColor: colors.surfaceWarm,
     marginTop: 4,
   },
@@ -373,35 +425,98 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   noticeText: {
-    flex: 1,
     color: colors.inkSoft,
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 18,
   },
+  noticeCopy: {
+    flex: 1,
+  },
+  noticeTitle: {
+    color: colors.inkSoft,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    marginBottom: 3,
+  },
   emptyCard: {
-    borderRadius: radii.lg,
+    borderRadius: 22,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    padding: 22,
+    padding: 20,
     alignItems: 'center',
     marginBottom: 12,
   },
+  emptyCardHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+  emptyBadge: {
+    backgroundColor: colors.berrySoft,
+    borderRadius: radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  emptyBadgeText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 9,
+    letterSpacing: 1.2,
+  },
+  emptyCount: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
   emptyCalendar: {
-    width: 54,
-    height: 54,
-    borderRadius: 18,
+    width: 72,
+    height: 72,
+    borderRadius: 22,
     backgroundColor: colors.berrySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   emptyCalendarText: {
     color: colors.berry,
     fontFamily: fonts.bold,
     fontSize: 28,
     lineHeight: 30,
+  },
+  emptyCalendarFrame: {
+    width: 33,
+    height: 31,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: colors.berry,
+    overflow: 'hidden',
+  },
+  emptyCalendarTop: {
+    height: 7,
+    backgroundColor: colors.berry,
+  },
+  emptyCalendarLine: {
+    height: 1.5,
+    backgroundColor: colors.berry,
+    marginHorizontal: 4,
+    marginTop: 4,
+  },
+  emptyCalendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingTop: 4,
+  },
+  emptyCalendarDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.coral,
   },
   emptyTitle: {
     color: colors.ink,
@@ -418,9 +533,11 @@ const styles = StyleSheet.create({
   },
   emptyButton: {
     height: 46,
-    borderRadius: 15,
+    borderRadius: radii.pill,
     backgroundColor: colors.berry,
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
+    minWidth: 156,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 18,
@@ -429,6 +546,12 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontFamily: fonts.semiBold,
     fontSize: 14,
+  },
+  emptyButtonArrow: {
+    color: colors.coral,
+    fontFamily: fonts.semiBold,
+    fontSize: 18,
+    marginLeft: 8,
   },
   historySummary: {
     backgroundColor: colors.ink,
