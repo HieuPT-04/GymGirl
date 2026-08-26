@@ -47,7 +47,7 @@ export type ChatRealtimeHandlers = {
   onError?: (message: string) => void;
 };
 
-const websocketUrl = `${backendApiUrl.replace(/^http/, "ws")}/ws/websocket`;
+const websocketUrl = `${backendApiUrl.replace(/^http/, "ws")}/ws-native`;
 
 function parseJson<T>(message: IMessage): T | null {
   try {
@@ -99,8 +99,19 @@ export function createChatRealtimeClient(
     onDisconnect: () => handlers.onStatusChange?.(false),
     onStompError: (frame) =>
       handlers.onError?.(frame.headers.message ?? "Kết nối chat bị lỗi."),
-    onWebSocketClose: () => handlers.onStatusChange?.(false),
-    onWebSocketError: () => handlers.onError?.("Không thể kết nối realtime chat."),
+    onWebSocketClose: (event) => {
+      console.log("[ChatRealtime] WebSocket closed", {
+        url: websocketUrl,
+        code: event.code,
+        reason: event.reason,
+        wasClean: event.wasClean,
+      });
+      handlers.onStatusChange?.(false);
+    },
+    onWebSocketError: (event) => {
+      console.log("[ChatRealtime] WebSocket error", { url: websocketUrl, event });
+      handlers.onError?.("Không thể kết nối realtime chat.");
+    },
   });
 
   return {

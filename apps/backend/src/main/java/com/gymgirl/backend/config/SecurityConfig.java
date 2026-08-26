@@ -47,6 +47,9 @@ public class SecurityConfig {
                                 "/auth/otp/request",
                                 "/auth/otp/verify",
                                 "/auth/refresh",
+                                "/ws-native",
+                                "/ws-native/**",
+                                "/ws",
                                 "/ws/**",
                                 "/actuator/health/**"
                         ).permitAll()
