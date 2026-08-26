@@ -78,10 +78,10 @@ export function ProgressScreen({
         <View style={styles.milestoneRow}>
           {milestones.map((milestone, index) => {
             const active = index === currentMilestoneIndex;
-            const reached = index <= currentMilestoneIndex;
+            const connectorReached = index < currentMilestoneIndex;
             return (
               <View key={milestone.label} style={styles.milestoneItem}>
-                {index > 0 ? <View style={[styles.milestoneConnector, reached && styles.milestoneConnectorActive]} /> : null}
+                {index < milestones.length - 1 ? <View style={[styles.milestoneConnector, connectorReached && styles.milestoneConnectorActive]} /> : null}
                 <View style={[styles.milestoneIcon, active && styles.milestoneIconActive]}><Text style={[styles.milestoneGlyph, active && styles.milestoneGlyphActive]}>{milestone.glyph}</Text></View>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9} style={[styles.milestoneLabel, active && styles.milestoneLabelActive]}>{milestone.label}</Text>
                 <Text style={[styles.milestoneCount, active && styles.milestoneCountActive]}>{milestone.count} buổi</Text>
@@ -267,7 +267,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
     marginTop: 26,
-    padding: 18,
+    paddingTop: 24,
+    paddingRight: 24,
+    paddingBottom: 18,
+    paddingLeft: 18,
     borderWidth: 1,
     borderColor: colors.line,
     overflow: 'hidden',
@@ -296,8 +299,9 @@ const styles = StyleSheet.create({
   },
   overviewHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 82,
   },
   overviewCopy: {
     flex: 1,
@@ -331,12 +335,11 @@ const styles = StyleSheet.create({
   },
   milestoneRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 26,
-    paddingHorizontal: 0,
+    alignItems: 'flex-start',
+    marginTop: 21,
   },
   milestoneItem: {
-    width: '24%',
+    flex: 1,
     alignItems: 'center',
     position: 'relative',
   },
@@ -349,6 +352,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 1,
   },
   milestoneIconActive: {
     backgroundColor: colors.berry,
@@ -364,11 +368,12 @@ const styles = StyleSheet.create({
   },
   milestoneConnector: {
     position: 'absolute',
-    top: 14,
-    left: -47,
-    width: 47,
+    top: 14.5,
+    left: '50%',
+    right: '-50%',
     height: 1,
     backgroundColor: colors.line,
+    zIndex: 0,
   },
   milestoneConnectorActive: {
     backgroundColor: colors.berry,
@@ -377,7 +382,10 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 10,
+    lineHeight: 14,
+    height: 14,
     marginTop: 7,
+    textAlign: 'center',
   },
   milestoneLabelActive: {
     color: colors.berry,
@@ -387,7 +395,10 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fonts.regular,
     fontSize: 9,
+    lineHeight: 13,
+    height: 13,
     marginTop: 3,
+    textAlign: 'center',
   },
   milestoneCountActive: {
     color: colors.berry,
