@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { ImageBackground, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { BrandMark, FadeUp, PressScale, SectionTitle } from '../components/Primitives';
@@ -47,12 +46,7 @@ export function HomeScreen({
   const canBook = hasPackage && availableToBook > 0;
   const activity = weeklyActivity ?? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((label) => ({ label, status: 'none' as const }));
   const weeklyCompleted = activity.filter((day) => day.status === 'complete').length;
-  const [greeting, setGreeting] = useState(() => getGreeting());
-
-  useEffect(() => {
-    const interval = setInterval(() => setGreeting(getGreeting()), 60_000);
-    return () => clearInterval(interval);
-  }, []);
+  const displayCustomerName = shortenDisplayName(customerName);
 
   return (
     <ScrollView
@@ -63,8 +57,8 @@ export function HomeScreen({
         <View style={styles.brandRow}>
           <BrandMark />
           <View style={styles.brandCopy}>
-            <Text style={styles.eyebrow}>WOMEN GYM</Text>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.greeting}>{greeting}, {customerName}</Text>
+            <Text style={styles.eyebrow}>HP FITNESS</Text>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.greeting}>Chào, {displayCustomerName}</Text>
           </View>
         </View>
         <PressScale onPress={onOpenNotifications} containerStyle={styles.notificationContainer} style={styles.notification}>
@@ -202,12 +196,10 @@ export function HomeScreen({
   );
 }
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 11) return 'Chào buổi sáng';
-  if (hour < 13) return 'Chào buổi trưa';
-  if (hour < 18) return 'Chào buổi chiều';
-  return 'Chào buổi tối';
+function shortenDisplayName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' ') || 'Bạn';
+  return `${parts[0].charAt(0).toLocaleUpperCase('vi-VN')}.${parts.slice(-2).join(' ')}`;
 }
 
 function HeroProgress({ progress, completed, total }: { progress: number; completed: number; total: number }) {
