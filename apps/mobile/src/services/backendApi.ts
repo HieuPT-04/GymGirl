@@ -185,6 +185,60 @@ export type BackendNotification = {
   readAt?: string | null;
   createdAt: string;
 };
+export type BackendRoomType = "DIRECT" | "GROUP";
+export type BackendRoomRole = "OWNER" | "ADMIN" | "MEMBER";
+export type BackendRoomInviteStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
+export type BackendRoom = {
+  id: string;
+  type: BackendRoomType;
+  name?: string | null;
+  ownerId?: string | null;
+  createdAt?: string | null;
+};
+export type BackendRoomMember = {
+  id: string;
+  roomId: string;
+  userId: string;
+  role: BackendRoomRole;
+  joinedAt?: string | null;
+};
+export type BackendRoomInvite = {
+  id: string;
+  roomId: string;
+  inviterId: string;
+  invitedUserId: string;
+  status: BackendRoomInviteStatus;
+  createdAt?: string | null;
+  respondedAt?: string | null;
+};
+export type BackendMessage = {
+  id: string;
+  roomId: string;
+  senderId: string;
+  content: string;
+  createdAt?: string | null;
+};
+export type BackendMessageRead = {
+  id: string;
+  messageId: string;
+  userId: string;
+  readAt?: string | null;
+};
+export type BackendMessageReaction = {
+  id: string;
+  messageId: string;
+  userId: string;
+  reaction: string;
+  createdAt?: string | null;
+};
+export type BackendMessageAttachment = {
+  id: string;
+  messageId: string;
+  url: string;
+  fileName?: string | null;
+  contentType?: string | null;
+  fileSize?: number | null;
+};
 
 const SESSION_KEY = "women-gym-api-session-v1";
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://10.0.2.2:8080";
@@ -400,6 +454,12 @@ export const backend = {
   logoutAll: (session: AuthSession) =>
     request<void>("/auth/logout-all", { method: "POST" }, session),
   me: (session: AuthSession) => request<BackendMe>("/me", {}, session),
+  findUserByPhone: (phone: string, session: AuthSession) =>
+    request<BackendMe>(
+      `/users/search?phone=${encodeURIComponent(phone)}`,
+      {},
+      session,
+    ),
   notifications: (session: AuthSession) =>
     request<BackendNotification[]>("/me/notifications", {}, session),
   markNotificationRead: (notificationId: string, session: AuthSession) =>
@@ -554,6 +614,46 @@ export const backend = {
     request<BackendFinalAssessment>(
       `/customer-packages/${customerPackageId}/final-assessment/submit`,
       { method: "POST", body: JSON.stringify(values) },
+      session,
+    ),
+  rooms: (userId: string, session: AuthSession) =>
+    request<BackendRoom[]>(`/rooms/user/${encodeURIComponent(userId)}`, {}, session),
+  roomMembers: (roomId: string, session: AuthSession) =>
+    request<BackendRoomMember[]>(`/rooms/${encodeURIComponent(roomId)}/members`, {}, session),
+  createDirectRoom: (userA: string, userB: string, session: AuthSession) =>
+    request<BackendRoom>(
+      "/rooms/direct",
+      { method: "POST", body: JSON.stringify({ userA, userB }) },
+      session,
+    ),
+  createGroupRoom: (
+    ownerId: string,
+    name: string,
+    memberIds: string[],
+    session: AuthSession,
+  ) =>
+    request<BackendRoom>(
+      "/rooms/group",
+      { method: "POST", body: JSON.stringify({ ownerId, name, memberIds }) },
+      session,
+    ),
+  messages: (roomId: string, session: AuthSession) =>
+    request<BackendMessage[]>(`/messages/${encodeURIComponent(roomId)}`, {}, session),
+  markMessageRead: (messageId: string, userId: string, session: AuthSession) =>
+    request<BackendMessageRead>(
+      `/messages-read/${encodeURIComponent(messageId)}/read?userId=${encodeURIComponent(userId)}`,
+      { method: "POST" },
+      session,
+    ),
+  addReaction: (
+    messageId: string,
+    userId: string,
+    reaction: string,
+    session: AuthSession,
+  ) =>
+    request<BackendMessageReaction>(
+      `/messages-reaction/${encodeURIComponent(messageId)}/reactions?userId=${encodeURIComponent(userId)}&reaction=${encodeURIComponent(reaction)}`,
+      { method: "POST" },
       session,
     ),
 };

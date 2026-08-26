@@ -14,9 +14,15 @@ export type {
   BackendMe,
   BackendMeasurement,
   BackendNotification,
+  BackendMessage,
+  BackendMessageAttachment,
+  BackendMessageReaction,
+  BackendMessageRead,
+  BackendRoom,
+  BackendRoomInvite,
+  BackendRoomMember,
   BackendSchedule,
   BackendScheduleSlot,
   BackendScheduleWeek,
   OtpChallenge,
 } from "../services/backendApi";
-

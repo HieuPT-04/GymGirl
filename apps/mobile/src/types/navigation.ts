@@ -10,4 +10,3 @@ export type TabItem = {
   glyph: GlyphKey;
   activeKeys?: TabKey[];
 };
-

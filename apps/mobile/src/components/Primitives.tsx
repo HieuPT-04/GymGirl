@@ -194,7 +194,7 @@ export function SegmentedControl({
   );
 }
 
-export function NavGlyph({ type, active }: { type: 'home' | 'book' | 'calendar' | 'progress'; active: boolean }) {
+export function NavGlyph({ type, active }: { type: 'home' | 'book' | 'calendar' | 'progress' | 'chat'; active: boolean }) {
   const color = active ? colors.berry : colors.muted;
 
   if (type === 'home') {
@@ -226,6 +226,15 @@ export function NavGlyph({ type, active }: { type: 'home' | 'book' | 'calendar' 
             <View style={[styles.calendarDot, { backgroundColor: color }]} />
           </View>
         </View>
+      </View>
+    );
+  }
+
+  if (type === 'chat') {
+    return (
+      <View style={styles.glyphBox}>
+        <View style={[styles.chatBubble, { borderColor: color }]} />
+        <View style={[styles.chatTail, { borderTopColor: color }]} />
       </View>
     );
   }
@@ -400,6 +409,24 @@ const styles = StyleSheet.create({
     width: 3,
     height: 3,
     borderRadius: 2,
+  },
+  chatBubble: {
+    width: 19,
+    height: 15,
+    borderWidth: 2,
+    borderRadius: 6,
+  },
+  chatTail: {
+    position: 'absolute',
+    left: 7,
+    bottom: 2,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 4,
+    borderRightWidth: 1,
+    borderTopWidth: 5,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
   },
   chartBar: {
     position: 'absolute',
