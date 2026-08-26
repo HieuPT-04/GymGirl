@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,9 +13,281 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { AuthSession } from "../services/backendApi";
+import {
+  AuthSession,
+  BackendMessage,
+  BackendRoom,
+  BackendRoomMember,
+  BackendUserSummary,
+  backend,
+} from "../services/backendApi";
 import { useChatRooms } from "../hooks/useChatRooms";
 import { colors, fonts, radii, shadow } from "../theme";
+
+// ─── Avatar helpers ─────────────────────────────────────────────────────────
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function avatarColor(seed: string): string {
+  const palette = ["#B91F55", "#EE725F", "#38755B", "#5E72AA", "#A85CB0", "#C08B1E"];
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+  return palette[Math.abs(hash) % palette.length];
+}
+
+function Avatar({ name, avatarUrl, size = 48 }: { name: string; avatarUrl?: string | null; size?: number }) {
+  const bg = avatarColor(name);
+  const initials = getInitials(name);
+  if (avatarUrl) {
+    return (
+      <Image
+        source={{ uri: avatarUrl }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+      />
+    );
+  }
+  return (
+    <View
+      style={[
+        avatarStyles.circle,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
+      ]}
+    >
+      <Text style={[avatarStyles.text, { fontSize: size * 0.35 }]}>{initials}</Text>
+    </View>
+  );
+}
+
+const avatarStyles = StyleSheet.create({
+  circle: { alignItems: "center", justifyContent: "center" },
+  text: { color: "#fff", fontFamily: fonts.bold, letterSpacing: 0.5 },
+});
+
+// ─── Search result card (avatar + tap to open chat) ──────────────────────────
+
+function FoundUserCard({
+  user,
+  onPress,
+  loading,
+}: {
+  user: BackendUserSummary;
+  onPress: () => void;
+  loading: boolean;
+}) {
+  const slideY = useRef(new Animated.Value(16)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(slideY, { toValue: 0, duration: 260, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 260, useNativeDriver: true }),
+    ]).start();
+  }, []);
+
+  const displayName = user.displayName || user.phone;
+
+  return (
+    <Animated.View style={{ transform: [{ translateY: slideY }], opacity }}>
+      <Text style={styles.sectionLabel}>KẾT QUẢ TÌM KIẾM</Text>
+      <Pressable
+        onPress={onPress}
+        disabled={loading}
+        style={({ pressed }) => [styles.foundCard, pressed && styles.foundCardPressed]}
+      >
+        <View style={styles.foundAvatarWrap}>
+          <Avatar name={displayName} avatarUrl={user.avatarUrl} size={64} />
+          {loading ? (
+            <View style={styles.foundAvatarOverlay}>
+              <ActivityIndicator size="small" color={colors.white} />
+            </View>
+          ) : null}
+        </View>
+        <Text style={styles.foundName}>{displayName}</Text>
+        <Text style={styles.foundPhone}>{user.phone}</Text>
+        <View style={styles.foundBadge}>
+          <Text style={styles.foundBadgeText}>Mời chat</Text>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ─── Conversation list row ────────────────────────────────────────────────────
+
+function ConvRow({
+  title,
+  subtitle,
+  avatarUrl,
+  online,
+  lastMsg,
+  onPress,
+  active,
+}: {
+  title: string;
+  subtitle: string;
+  avatarUrl?: string | null;
+  online: boolean;
+  lastMsg?: string;
+  onPress: () => void;
+  active: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.convRow, pressed && styles.convRowPressed]}
+    >
+      <View style={styles.avatarPresenceWrap}>
+        <Avatar name={title} avatarUrl={avatarUrl} size={52} />
+        {online ? <View style={styles.onlineBadge} /> : null}
+      </View>
+      <View style={styles.convInfo}>
+        <Text style={styles.convName} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.convPreview} numberOfLines={1}>
+          {lastMsg ?? subtitle}
+        </Text>
+      </View>
+      {active && <View style={styles.activeDot} />}
+    </Pressable>
+  );
+}
+
+// ─── Chat panel (messages + composer) ────────────────────────────────────────
+
+function ChatPanel({
+  currentUserId,
+  messages,
+  members,
+  connected,
+  peerOnline,
+  loading,
+  selectedRoom,
+  roomTitle,
+  roomSubtitle,
+  roomAvatarUrl,
+  draft,
+  setDraft,
+  onSend,
+  onBack,
+}: {
+  currentUserId: string | null;
+  messages: BackendMessage[];
+  members: BackendRoomMember[];
+  connected: boolean;
+  peerOnline: boolean;
+  loading: boolean;
+  selectedRoom: BackendRoom | null;
+  roomTitle: string;
+  roomSubtitle: string;
+  roomAvatarUrl?: string | null;
+  draft: string;
+  setDraft: (v: string) => void;
+  onSend: () => void;
+  onBack: () => void;
+}) {
+  const flatRef = useRef<FlatList>(null);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 60);
+    }
+  }, [messages.length]);
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.chatPanelWrap}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={0}
+    >
+      {/* Chat header */}
+      <View style={styles.chatHeader}>
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={12}>
+          <Text style={styles.backBtnText}>‹</Text>
+        </Pressable>
+        <Avatar name={roomTitle} avatarUrl={roomAvatarUrl} size={36} />
+        <View style={styles.chatHeaderInfo}>
+          <Text style={styles.chatHeaderName} numberOfLines={1}>
+            {roomTitle}
+          </Text>
+          <Text style={styles.chatHeaderPhone} numberOfLines={1}>
+            {roomSubtitle}
+          </Text>
+          <View style={styles.chatStatusRow}>
+            <View style={[styles.chatDot, peerOnline && styles.chatDotLive]} />
+            <Text style={styles.chatStatusText}>{peerOnline ? "Đang hoạt động" : "Offline"}</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Messages */}
+      {loading ? (
+        <View style={styles.msgLoader}>
+          <ActivityIndicator color={colors.berry} />
+        </View>
+      ) : (
+        <FlatList
+          ref={flatRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.msgList}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const mine = item.senderId === currentUserId;
+            return (
+              <View style={[styles.msgRow, mine && styles.msgRowMine]}>
+                {!mine && (
+                  <Avatar name={item.senderId ?? "?"} size={28} />
+                )}
+                <View style={[styles.bubble, mine && styles.bubbleMine]}>
+                  <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>
+                    {item.content}
+                  </Text>
+                </View>
+              </View>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.emptyMsgs}>
+              <Text style={styles.emptyMsgsText}>Chưa có tin nhắn</Text>
+              <Text style={styles.emptyMsgsSub}>Gửi tin đầu tiên 👋</Text>
+            </View>
+          }
+        />
+      )}
+
+      {/* Composer */}
+      <View style={styles.composer}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Nhập tin nhắn..."
+          placeholderTextColor={colors.muted}
+          style={styles.composerInput}
+          multiline
+          returnKeyType="send"
+          onSubmitEditing={() => void onSend()}
+        />
+        <Pressable
+          onPress={() => void onSend()}
+          disabled={!draft.trim()}
+          style={[
+            styles.sendBtn,
+            !draft.trim() && styles.sendBtnDisabled,
+          ]}
+        >
+          <Text style={styles.sendBtnText}>↑</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+// ─── Main ChatScreen ──────────────────────────────────────────────────────────
 
 export function ChatScreen({
   session,
@@ -24,13 +298,20 @@ export function ChatScreen({
 }) {
   const [draft, setDraft] = useState("");
   const [phoneQuery, setPhoneQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [foundUser, setFoundUser] = useState<BackendUserSummary | null>(null);
+
   const {
     connected,
+    acceptInvite,
     currentUserId,
     loading,
     members,
     messages,
-    refresh,
+    pendingInvites,
+    peerOnlineByUserId,
+    roomMembersByRoomId,
     rooms,
     selectedRoom,
     selectedRoomId,
@@ -39,21 +320,77 @@ export function ChatScreen({
     startDirectChatByPhone,
     startingChat,
     statusMessage,
+    userSummaries,
+    rejectInvite,
   } = useChatRooms(session);
 
-  const handleSend = () => {
-    if (!draft.trim()) return;
-    const sent = sendMessage(draft);
-    if (sent) {
-      setDraft("");
+  const getPeerForRoom = (room: BackendRoom | null) => {
+    if (!room || !currentUserId || room.type !== "DIRECT") return null;
+    const roomMembers = roomMembersByRoomId[room.id] ?? (room.id === selectedRoomId ? members : []);
+    const peerMember = roomMembers.find((member) => member.userId !== currentUserId);
+    return peerMember ? userSummaries[peerMember.userId] ?? null : null;
+  };
+
+  const getRoomPresentation = (room: BackendRoom | null) => {
+    const peer = getPeerForRoom(room);
+    if (peer) {
+      return {
+        title: peer.displayName || peer.phone,
+        subtitle: peer.phone,
+        avatarUrl: peer.avatarUrl,
+      };
+    }
+    return {
+      title: room?.name?.trim() || (room?.type === "DIRECT" ? "Chat riêng" : "Nhóm"),
+      subtitle: room?.type === "DIRECT" ? "Direct" : `${members.length} thành viên`,
+      avatarUrl: null,
+    };
+  };
+
+  const getPeerOnline = (room: BackendRoom | null) => {
+    if (!room || !currentUserId) return false;
+    const roomMembers = roomMembersByRoomId[room.id] ?? (room.id === selectedRoomId ? members : []);
+    const peerMember = roomMembers.find((member) => member.userId !== currentUserId);
+    return peerMember ? Boolean(peerOnlineByUserId[peerMember.userId]) : false;
+  };
+
+  // Clear found user when query is cleared
+  useEffect(() => {
+    if (!phoneQuery.trim()) {
+      setFoundUser(null);
+      setSearchError(null);
+    }
+  }, [phoneQuery]);
+
+  const handleSearch = async () => {
+    if (!phoneQuery.trim() || !session) return;
+    setSearching(true);
+    setFoundUser(null);
+    setSearchError(null);
+    try {
+      const user = await backend.findUserByPhone(phoneQuery.trim(), session);
+      setFoundUser(user);
+    } catch (e) {
+      setSearchError(e instanceof Error ? e.message : "Không tìm thấy số điện thoại.");
+    } finally {
+      setSearching(false);
     }
   };
 
-  const handleStartChat = () => {
-    if (!phoneQuery.trim() || startingChat) return;
-    void startDirectChatByPhone(phoneQuery);
+  const handleOpenFoundChat = async () => {
+    if (!foundUser) return;
+    await startDirectChatByPhone(phoneQuery.trim());
+    setPhoneQuery("");
+    setFoundUser(null);
   };
 
+  const handleSend = async () => {
+    if (!draft.trim()) return;
+    const sent = await sendMessage(draft);
+    if (sent) setDraft("");
+  };
+
+  // If no session
   if (!session) {
     return (
       <View style={styles.emptyState}>
@@ -63,417 +400,523 @@ export function ChatScreen({
     );
   }
 
+  // ── Chat panel view ──
+  if (selectedRoomId && selectedRoom) {
+    const presentation = getRoomPresentation(selectedRoom);
+    return (
+      <ChatPanel
+        currentUserId={currentUserId}
+        messages={messages}
+        members={members}
+        connected={connected}
+        peerOnline={getPeerOnline(selectedRoom)}
+        loading={loading}
+        selectedRoom={selectedRoom}
+        roomTitle={presentation.title}
+        roomSubtitle={presentation.subtitle}
+        roomAvatarUrl={presentation.avatarUrl}
+        draft={draft}
+        setDraft={setDraft}
+        onSend={handleSend}
+        onBack={() => setSelectedRoomId(null)}
+      />
+    );
+  }
+
+  // ── Conversation list view (Messenger-style) ──
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <View style={styles.screen}>
+      {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.kicker}>CHAT REALTIME</Text>
-          <Text style={styles.title}>Tin nhắn</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <View style={[styles.statusPill, connected && styles.statusPillLive]}>
-            <View style={[styles.statusDot, connected && styles.statusDotLive]} />
-            <Text style={[styles.statusText, connected && styles.statusTextLive]}>
-              {connected ? "Live" : "Offline"}
+        <Text style={styles.messengerTitle}>Tin nhắn</Text>
+        <View style={styles.headerRight}>
+          <View style={[styles.statusPill, currentUserId && styles.statusPillLive]}>
+            <View style={[styles.statusDot, currentUserId && styles.statusDotLive]} />
+            <Text style={[styles.statusText, currentUserId && styles.statusTextLive]}>
+              {currentUserId ? "Online" : "Offline"}
             </Text>
           </View>
           {onClose ? (
-            <Pressable onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeButtonText}>×</Text>
+            <Pressable onPress={onClose} style={styles.closeBtn}>
+              <Text style={styles.closeBtnText}>×</Text>
             </Pressable>
           ) : null}
         </View>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.roomList}
-      >
-        {rooms.map((room) => {
-          const active = room.id === selectedRoomId;
-          return (
-            <Pressable
-              key={room.id}
-              onPress={() => setSelectedRoomId(room.id)}
-              style={[styles.roomChip, active && styles.roomChipActive]}
-            >
-              <Text style={[styles.roomChipText, active && styles.roomChipTextActive]}>
-                {room.name?.trim() || (room.type === "DIRECT" ? "Chat riêng" : "Nhóm")}
-              </Text>
-            </Pressable>
-          );
-        })}
-        <Pressable onPress={() => void refresh()} style={styles.refreshChip}>
-          <Text style={styles.refreshText}>Tải lại</Text>
-        </Pressable>
-      </ScrollView>
-
-      <View style={styles.searchBox}>
+      {/* Search bar */}
+      <View style={styles.searchBar}>
+        <Text style={styles.searchIcon}>🔍</Text>
         <TextInput
           value={phoneQuery}
           onChangeText={setPhoneQuery}
-          placeholder="Nhập số điện thoại để kết bạn/chat"
+          placeholder="Tìm kiếm qua số điện thoại..."
           placeholderTextColor={colors.muted}
           keyboardType="phone-pad"
           style={styles.searchInput}
+          returnKeyType="search"
+          onSubmitEditing={handleSearch}
         />
-        <Pressable
-          onPress={handleStartChat}
-          disabled={!phoneQuery.trim() || startingChat}
-          style={[
-            styles.searchButton,
-            (!phoneQuery.trim() || startingChat) && styles.searchButtonDisabled,
-          ]}
-        >
-          <Text style={styles.searchButtonText}>
-            {startingChat ? "..." : "Tìm"}
-          </Text>
-        </Pressable>
-      </View>
-
-      {statusMessage ? <Text style={styles.statusMessage}>{statusMessage}</Text> : null}
-
-      <View style={styles.chatPanel}>
-        {loading ? (
-          <View style={styles.loader}>
-            <ActivityIndicator size="small" color={colors.berry} />
-          </View>
-        ) : rooms.length === 0 ? (
-          <View style={styles.emptyConversation}>
-            <Text style={styles.emptyTitle}>Chưa có phòng chat</Text>
-            <Text style={styles.emptyBody}>
-              Khi backend tạo room cho bạn, hội thoại sẽ xuất hiện ở đây.
-            </Text>
-          </View>
-        ) : (
-          <>
-            <View style={styles.conversationHeader}>
-              <Text style={styles.conversationTitle}>
-                {selectedRoom?.name?.trim() ||
-                  (selectedRoom?.type === "DIRECT" ? "Chat riêng" : "Nhóm")}
-              </Text>
-              <Text style={styles.conversationMeta}>
-                {members.length} thành viên
-              </Text>
-            </View>
-
-            <FlatList
-              data={messages}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.messages}
-              showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => {
-                const mine = item.senderId === currentUserId;
-                return (
-                  <View style={[styles.messageRow, mine && styles.messageRowMine]}>
-                    <View style={[styles.bubble, mine && styles.bubbleMine]}>
-                      <Text style={[styles.bubbleText, mine && styles.bubbleTextMine]}>
-                        {item.content}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              }}
-              ListEmptyComponent={
-                <View style={styles.emptyConversation}>
-                  <Text style={styles.emptyTitle}>Chưa có tin nhắn</Text>
-                  <Text style={styles.emptyBody}>Gửi tin đầu tiên để test realtime.</Text>
-                </View>
-              }
-            />
-          </>
+        {phoneQuery.length > 0 && (
+          <Pressable
+            onPress={handleSearch}
+            disabled={searching}
+            style={[styles.searchGoBtn, searching && { opacity: 0.5 }]}
+          >
+            {searching ? (
+              <ActivityIndicator size="small" color={colors.white} />
+            ) : (
+              <Text style={styles.searchGoBtnText}>Tìm</Text>
+            )}
+          </Pressable>
         )}
       </View>
 
-      <View style={styles.composer}>
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Nhập tin nhắn..."
-          placeholderTextColor={colors.muted}
-          style={styles.input}
-          multiline
-        />
-        <Pressable
-          onPress={handleSend}
-          disabled={!selectedRoomId || !connected || !draft.trim()}
-          style={[
-            styles.sendButton,
-            (!selectedRoomId || !connected || !draft.trim()) && styles.sendButtonDisabled,
-          ]}
-        >
-          <Text style={styles.sendButtonText}>Gửi</Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+      {/* Search error */}
+      {searchError ? (
+        <Text style={styles.searchError}>{searchError}</Text>
+      ) : null}
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.listContent}
+      >
+        {/* Found user result */}
+        {foundUser ? (
+          <FoundUserCard
+            user={foundUser}
+            onPress={handleOpenFoundChat}
+            loading={startingChat}
+          />
+        ) : null}
+
+        {pendingInvites.length > 0 && !foundUser ? (
+          <>
+            <Text style={styles.sectionLabel}>LỜI MỜI CHAT</Text>
+            {pendingInvites.map((invite) => (
+              <View key={invite.id} style={styles.inviteCard}>
+                <Avatar
+                  name={invite.inviter.displayName || invite.inviter.phone}
+                  avatarUrl={invite.inviter.avatarUrl}
+                  size={48}
+                />
+                <View style={styles.inviteInfo}>
+                  <Text style={styles.inviteName} numberOfLines={1}>
+                    {invite.inviter.displayName || invite.inviter.phone}
+                  </Text>
+                  <Text style={styles.invitePhone} numberOfLines={1}>
+                    {invite.inviter.phone} muốn kết bạn/chat
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => void acceptInvite(invite.id)}
+                  disabled={startingChat}
+                  style={styles.inviteAccept}
+                >
+                  <Text style={styles.inviteAcceptText}>Accept</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void rejectInvite(invite.id)}
+                  disabled={startingChat}
+                  style={styles.inviteReject}
+                >
+                  <Text style={styles.inviteRejectText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {/* Active stories / recent contacts row */}
+        {rooms.length > 0 && !foundUser ? (
+          <>
+            <View style={styles.storyRow}>
+              {rooms.slice(0, 6).map((room) => {
+                const presentation = getRoomPresentation(room);
+                return (
+                  <Pressable
+                    key={room.id}
+                    onPress={() => setSelectedRoomId(room.id)}
+                    style={styles.storyItem}
+                  >
+                    <View style={styles.storyAvatarRing}>
+                      <Avatar
+                        name={presentation.title}
+                        avatarUrl={presentation.avatarUrl}
+                        size={52}
+                      />
+                      {getPeerOnline(room) ? <View style={styles.storyOnlineBadge} /> : null}
+                    </View>
+                    <Text style={styles.storyName} numberOfLines={1}>
+                      {presentation.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={styles.divider} />
+          </>
+        ) : null}
+
+        {/* Conversation list */}
+        {!foundUser ? (
+          <>
+            {loading ? (
+              <View style={styles.loader}>
+                <ActivityIndicator color={colors.berry} />
+              </View>
+            ) : rooms.length === 0 ? (
+              <View style={styles.emptyConv}>
+                <Text style={styles.emptyConvEmoji}>💬</Text>
+                <Text style={styles.emptyTitle}>Chưa có hội thoại</Text>
+                <Text style={styles.emptyBody}>
+                  Tìm số điện thoại ở trên để bắt đầu chat.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.sectionLabel}>HỘI THOẠI GẦN ĐÂY</Text>
+                {rooms.map((room) => {
+                  const presentation = getRoomPresentation(room);
+                  return (
+                    <ConvRow
+                      key={room.id}
+                      title={presentation.title}
+                      subtitle={presentation.subtitle}
+                      avatarUrl={presentation.avatarUrl}
+                      online={getPeerOnline(room)}
+                      onPress={() => setSelectedRoomId(room.id)}
+                      active={room.id === selectedRoomId}
+                    />
+                  );
+                })}
+              </>
+            )}
+          </>
+        ) : null}
+
+        {statusMessage ? (
+          <Text style={styles.statusMsg}>{statusMessage}</Text>
+        ) : null}
+      </ScrollView>
+
+    </View>
   );
 }
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    paddingHorizontal: 22,
-    paddingTop: 18,
+    backgroundColor: colors.canvas,
   },
+
+  // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 16,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 12,
   },
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  kicker: {
-    color: colors.berry,
-    fontFamily: fonts.bold,
-    fontSize: 12,
-  },
-  title: {
+  messengerTitle: {
     color: colors.ink,
     fontFamily: fonts.bold,
-    fontSize: 28,
-    marginTop: 4,
+    fontSize: 26,
+    letterSpacing: -0.5,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceWarm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
-  statusPillLive: {
-    backgroundColor: colors.successSoft,
-  },
+  statusPillLive: { backgroundColor: colors.successSoft },
   statusDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: colors.muted,
   },
-  statusDotLive: {
-    backgroundColor: colors.success,
-  },
-  statusText: {
-    color: colors.muted,
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-  },
-  statusTextLive: {
-    color: colors.success,
-  },
-  closeButton: {
-    width: 42,
-    height: 42,
+  statusDotLive: { backgroundColor: colors.success },
+  statusText: { color: colors.muted, fontFamily: fonts.semiBold, fontSize: 12 },
+  statusTextLive: { color: colors.success },
+  closeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: colors.surfaceWarm,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 14,
-    backgroundColor: colors.surfaceWarm,
   },
-  closeButtonText: {
+  closeBtnText: {
     color: colors.ink,
     fontFamily: fonts.medium,
-    fontSize: 26,
-    lineHeight: 28,
+    fontSize: 24,
+    lineHeight: 26,
   },
-  roomList: {
-    gap: 10,
-    paddingBottom: 14,
-  },
-  roomChip: {
-    height: 40,
-    justifyContent: "center",
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: 15,
-  },
-  roomChipActive: {
-    backgroundColor: colors.berry,
-    borderColor: colors.berry,
-  },
-  roomChipText: {
-    color: colors.inkSoft,
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-  },
-  roomChipTextActive: {
-    color: colors.white,
-  },
-  refreshChip: {
-    height: 40,
-    justifyContent: "center",
-    borderRadius: radii.pill,
-    backgroundColor: colors.berrySoft,
-    paddingHorizontal: 15,
-  },
-  refreshText: {
-    color: colors.berry,
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
-  },
-  searchBox: {
+
+  // Search bar
+  searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 12,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    backgroundColor: colors.surface,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 14,
+    gap: 8,
+    ...shadow,
   },
+  searchIcon: { fontSize: 16 },
   searchInput: {
     flex: 1,
     height: 44,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
     color: colors.ink,
     fontFamily: fonts.medium,
-    fontSize: 13,
-    paddingHorizontal: 13,
+    fontSize: 14,
   },
-  searchButton: {
-    minWidth: 62,
-    height: 44,
+  searchGoBtn: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.berry,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radii.md,
-    backgroundColor: colors.berry,
-    paddingHorizontal: 14,
+    minWidth: 52,
   },
-  searchButtonDisabled: {
-    opacity: 0.45,
-  },
-  searchButtonText: {
+  searchGoBtnText: {
     color: colors.white,
     fontFamily: fonts.bold,
     fontSize: 13,
   },
-  statusMessage: {
-    color: colors.berry,
+  searchError: {
+    color: colors.coral,
     fontFamily: fonts.medium,
-    fontSize: 12,
+    fontSize: 13,
+    marginHorizontal: 20,
     marginBottom: 10,
   },
-  chatPanel: {
-    flex: 1,
+
+  listContent: {
+    paddingBottom: 80,
+  },
+
+  // Section label
+  sectionLabel: {
+    color: colors.muted,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+
+  // Found user card
+  foundCard: {
+    marginHorizontal: 20,
+    marginBottom: 18,
+    alignItems: "center",
+    gap: 8,
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    borderRadius: 22,
+    paddingVertical: 22,
     borderWidth: 1,
     borderColor: colors.line,
-    overflow: "hidden",
     ...shadow,
   },
-  loader: {
-    flex: 1,
+  foundCardPressed: { opacity: 0.82 },
+  foundAvatarWrap: { position: "relative" },
+  avatarPresenceWrap: {
+    position: "relative",
+  },
+  onlineBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 1,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  foundAvatarOverlay: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 32,
+    backgroundColor: "rgba(0,0,0,0.35)",
     alignItems: "center",
     justifyContent: "center",
   },
-  conversationHeader: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-  },
-  conversationTitle: {
+  foundName: {
     color: colors.ink,
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semiBold,
     fontSize: 16,
   },
-  conversationMeta: {
+  foundPhone: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    marginTop: -4,
+  },
+  foundBadge: {
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.berry,
+    marginTop: 4,
+  },
+  foundBadgeText: {
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 13,
+  },
+  inviteCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 12,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    ...shadow,
+  },
+  inviteInfo: {
+    flex: 1,
+  },
+  inviteName: {
+    color: colors.ink,
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+  },
+  invitePhone: {
     color: colors.muted,
     fontFamily: fonts.medium,
     fontSize: 12,
     marginTop: 3,
   },
-  messages: {
-    padding: 14,
-    gap: 10,
-  },
-  messageRow: {
-    alignItems: "flex-start",
-  },
-  messageRowMine: {
-    alignItems: "flex-end",
-  },
-  bubble: {
-    maxWidth: "82%",
-    borderRadius: 16,
-    borderBottomLeftRadius: 5,
-    backgroundColor: colors.surfaceWarm,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-  },
-  bubbleMine: {
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 5,
-    backgroundColor: colors.berry,
-  },
-  bubbleText: {
-    color: colors.ink,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  bubbleTextMine: {
-    color: colors.white,
-  },
-  composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 10,
-    paddingVertical: 12,
-  },
-  input: {
-    flex: 1,
-    minHeight: 44,
-    maxHeight: 96,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    color: colors.ink,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-  },
-  sendButton: {
-    minWidth: 62,
-    minHeight: 44,
+  inviteAccept: {
+    minWidth: 66,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radii.md,
+    borderRadius: radii.pill,
     backgroundColor: colors.berry,
-    paddingHorizontal: 14,
   },
-  sendButtonDisabled: {
-    opacity: 0.45,
-  },
-  sendButtonText: {
+  inviteAcceptText: {
     color: colors.white,
     fontFamily: fonts.bold,
-    fontSize: 14,
+    fontSize: 12,
   },
-  emptyState: {
-    flex: 1,
+  inviteReject: {
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceWarm,
   },
-  emptyConversation: {
-    flex: 1,
+  inviteRejectText: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    lineHeight: 22,
+  },
+
+  // Stories row
+  storyRow: {
+    flexDirection: "row",
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    gap: 4,
+  },
+  storyItem: {
     alignItems: "center",
-    justifyContent: "center",
-    padding: 22,
+    width: 72,
   },
+  storyAvatarRing: {
+    position: "relative",
+    borderRadius: 30,
+    borderWidth: 2.5,
+    borderColor: colors.berry,
+    padding: 2,
+    marginBottom: 6,
+  },
+  storyOnlineBadge: {
+    position: "absolute",
+    right: 1,
+    bottom: 3,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: colors.canvas,
+  },
+  storyName: {
+    color: colors.inkSoft,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    textAlign: "center",
+    width: 64,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.line,
+    marginHorizontal: 16,
+    marginBottom: 14,
+  },
+
+  // Conversation row
+  convRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 13,
+  },
+  convRowPressed: { backgroundColor: colors.berrySoft },
+  convInfo: { flex: 1 },
+  convName: {
+    color: colors.ink,
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    marginBottom: 3,
+  },
+  convPreview: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+  },
+  activeDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.berry,
+  },
+
+  // Loader / empty
+  loader: { paddingVertical: 40, alignItems: "center" },
+  emptyConv: { alignItems: "center", paddingTop: 60, paddingHorizontal: 32 },
+  emptyConvEmoji: { fontSize: 48, marginBottom: 14 },
+  emptyState: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   emptyTitle: {
     color: colors.ink,
     fontFamily: fonts.bold,
@@ -488,4 +931,131 @@ const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: "center",
   },
+
+  statusMsg: {
+    color: colors.berry,
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    marginHorizontal: 20,
+    marginTop: 8,
+  },
+
+  // ── Chat panel ───────────────────────────────────────────────────────────
+  chatPanelWrap: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+  },
+  chatHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+    gap: 10,
+    ...shadow,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backBtnText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 30,
+    lineHeight: 32,
+  },
+  chatHeaderInfo: { flex: 1 },
+  chatHeaderName: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 15,
+  },
+  chatHeaderPhone: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  chatStatusRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  chatDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.muted,
+  },
+  chatDotLive: { backgroundColor: colors.success },
+  chatStatusText: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+
+  msgLoader: { flex: 1, alignItems: "center", justifyContent: "center" },
+  msgList: { padding: 14, gap: 10, paddingBottom: 12 },
+
+  msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 7 },
+  msgRowMine: { flexDirection: "row-reverse" },
+
+  bubble: {
+    maxWidth: "78%",
+    borderRadius: 18,
+    borderBottomLeftRadius: 5,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  bubbleMine: {
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 5,
+    backgroundColor: colors.berry,
+    borderColor: colors.berry,
+  },
+  bubbleText: { color: colors.ink, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
+  bubbleTextMine: { color: colors.white },
+
+  emptyMsgs: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
+  emptyMsgsText: { color: colors.ink, fontFamily: fonts.bold, fontSize: 16 },
+  emptyMsgsSub: { color: colors.muted, fontFamily: fonts.medium, fontSize: 13, marginTop: 6 },
+
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  composerInput: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 96,
+    borderRadius: radii.pill,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.line,
+    color: colors.ink,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.berry,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendBtnDisabled: { opacity: 0.4 },
+  sendBtnText: { color: colors.white, fontFamily: fonts.bold, fontSize: 20, lineHeight: 22 },
 });

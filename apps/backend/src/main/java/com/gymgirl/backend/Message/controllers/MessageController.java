@@ -1,6 +1,7 @@
 package com.gymgirl.backend.Message.controllers;
 
 import com.gymgirl.backend.Message.entities.Message;
+import com.gymgirl.backend.Message.dto.SendMessageRequest;
 import com.gymgirl.backend.Message.services.MessageService;
 import com.gymgirl.backend.common.api.ApiResponse;
 import lombok.RequiredArgsConstructor;
@@ -21,5 +22,16 @@ public class MessageController {
             @PathVariable UUID roomId
     ) {
         return ApiResponse.success(messageService.getMessages(roomId));
+    }
+
+    @PostMapping("/{roomId}")
+    public ApiResponse<Message> sendMessage(
+            @PathVariable UUID roomId,
+            @RequestBody SendMessageRequest request
+    ) {
+        return ApiResponse.created(
+                "Gửi tin nhắn thành công",
+                messageService.sendMessage(roomId, request.getSenderId(), request.getContent())
+        );
     }
 }

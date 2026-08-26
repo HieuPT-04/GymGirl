@@ -31,6 +31,18 @@ export type AuthSession = {
   refreshExpiresAt: string;
 };
 export type BackendMe = { id: string; phone: string; roles: string[] };
+export type BackendUserSummary = {
+  id: string;
+  phone: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  roles: string[];
+};
+export type BackendUserPresence = {
+  userId: string;
+  online: boolean;
+  lastSeenAt?: string | null;
+};
 export type BackendMeasurement = BodyMeasurement;
 export type BackendCustomerPackage = {
   id: string;
@@ -210,6 +222,18 @@ export type BackendRoomInvite = {
   status: BackendRoomInviteStatus;
   createdAt?: string | null;
   respondedAt?: string | null;
+};
+export type BackendDirectChatInvite = {
+  id: string;
+  inviter: BackendUserSummary;
+  invitedUser: BackendUserSummary;
+  status: BackendRoomInviteStatus;
+  createdAt?: string | null;
+  respondedAt?: string | null;
+};
+export type BackendDirectChatInviteAccept = {
+  invite: BackendDirectChatInvite;
+  room: BackendRoom;
 };
 export type BackendMessage = {
   id: string;
@@ -455,8 +479,26 @@ export const backend = {
     request<void>("/auth/logout-all", { method: "POST" }, session),
   me: (session: AuthSession) => request<BackendMe>("/me", {}, session),
   findUserByPhone: (phone: string, session: AuthSession) =>
-    request<BackendMe>(
+    request<BackendUserSummary>(
       `/users/search?phone=${encodeURIComponent(phone)}`,
+      {},
+      session,
+    ),
+  userSummaries: (ids: string[], session: AuthSession) =>
+    request<BackendUserSummary[]>(
+      `/users/summaries?ids=${ids.map(encodeURIComponent).join(",")}`,
+      {},
+      session,
+    ),
+  presenceHeartbeat: (session: AuthSession) =>
+    request<BackendUserPresence>(
+      "/users/presence/heartbeat",
+      { method: "POST" },
+      session,
+    ),
+  userPresence: (userId: string, session: AuthSession) =>
+    request<BackendUserPresence>(
+      `/users/presence/${encodeURIComponent(userId)}`,
       {},
       session,
     ),
@@ -616,6 +658,26 @@ export const backend = {
       { method: "POST", body: JSON.stringify(values) },
       session,
     ),
+  directChatInvites: (session: AuthSession) =>
+    request<BackendDirectChatInvite[]>("/direct-chat-invites/pending", {}, session),
+  createDirectChatInvite: (invitedUserId: string, session: AuthSession) =>
+    request<BackendDirectChatInvite>(
+      "/direct-chat-invites",
+      { method: "POST", body: JSON.stringify({ invitedUserId }) },
+      session,
+    ),
+  acceptDirectChatInvite: (inviteId: string, session: AuthSession) =>
+    request<BackendDirectChatInviteAccept>(
+      `/direct-chat-invites/${encodeURIComponent(inviteId)}/accept`,
+      { method: "PATCH" },
+      session,
+    ),
+  rejectDirectChatInvite: (inviteId: string, session: AuthSession) =>
+    request<BackendDirectChatInvite>(
+      `/direct-chat-invites/${encodeURIComponent(inviteId)}/reject`,
+      { method: "PATCH" },
+      session,
+    ),
   rooms: (userId: string, session: AuthSession) =>
     request<BackendRoom[]>(`/rooms/user/${encodeURIComponent(userId)}`, {}, session),
   roomMembers: (roomId: string, session: AuthSession) =>
@@ -639,6 +701,12 @@ export const backend = {
     ),
   messages: (roomId: string, session: AuthSession) =>
     request<BackendMessage[]>(`/messages/${encodeURIComponent(roomId)}`, {}, session),
+  sendMessage: (roomId: string, senderId: string, content: string, session: AuthSession) =>
+    request<BackendMessage>(
+      `/messages/${encodeURIComponent(roomId)}`,
+      { method: "POST", body: JSON.stringify({ senderId, content }) },
+      session,
+    ),
   markMessageRead: (messageId: string, userId: string, session: AuthSession) =>
     request<BackendMessageRead>(
       `/messages-read/${encodeURIComponent(messageId)}/read?userId=${encodeURIComponent(userId)}`,
