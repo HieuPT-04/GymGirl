@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CheckCircle2, Send, Trash2, UserRoundPlus } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarX2, CheckCircle2, Send, Trash2, UserRoundPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
@@ -75,11 +75,15 @@ export function PtAssignmentPage() {
   }, [date, operationWeek, pendingGroups]);
 
   const normalizedSearch = queueSearch.trim().toLocaleLowerCase('vi');
-  const visiblePendingGroups = pendingGroups.filter((item) => {
+  const pendingGroupsForDate = useMemo(
+    () => pendingGroups.filter((item) => item.date === date),
+    [pendingGroups, date],
+  );
+  const visiblePendingGroups = useMemo(() => pendingGroupsForDate.filter((item) => {
     const day = operationWeek.find((entry) => entry.date === item.date);
     const searchable = `${day?.short} ${day?.label} ${item.startTime} ${item.endTime} ${packageMeta[item.packageType].name} ${item.customerNames.join(' ')}`.toLocaleLowerCase('vi');
     return (queueType === 'ALL' || item.packageType === queueType) && (!normalizedSearch || searchable.includes(normalizedSearch));
-  });
+  }), [pendingGroupsForDate, operationWeek, queueType, normalizedSearch]);
 
   const selectGroup = (nextDate: string, nextSlot: string, nextType: PackageType) => {
     setDate(nextDate);
@@ -92,10 +96,25 @@ export function PtAssignmentPage() {
   const demand = bookings.filter((item) => item.date === date && item.startTime === slot && item.packageType === type && item.status !== 'CANCELLED').length;
   const relevant = assignments.filter((item) => item.date === date && item.startTime === slot && item.packageType === type);
   const required = getRequiredCoachCount(demand, type);
+
+  useEffect(() => {
+    if (!date || demand > 0) return;
+    const firstPending = pendingGroupsForDate[0];
+    if (!firstPending) {
+      setCoachId('');
+      return;
+    }
+    setSlot(firstPending.startTime);
+    setType(firstPending.packageType);
+    setCoachId('');
+    setSearchParams({ date, slot: firstPending.startTime, type: firstPending.packageType });
+  }, [date, demand, pendingGroupsForDate, setSearchParams]);
+
   const eligible = useMemo(() => coaches.filter((coach) => isCoachAvailable(coach, scheduleRequests, date, slot)
     && !assignments.some((item) => item.date === date && item.startTime === slot && item.coachId === coach.id)
     && assignments.filter((item) => item.date === date && item.coachId === coach.id).length < coach.maxSlotsPerDay), [coaches, scheduleRequests, assignments, date, slot]);
   const unassignedCount = pendingGroups.reduce((total, item) => total + item.remainingCount, 0);
+  const unassignedCountForDate = pendingGroupsForDate.reduce((total, item) => total + item.remainingCount, 0);
 
   const availableCoachCount = (group: (typeof pendingGroups)[number]) => coaches.filter((coach) => isCoachAvailable(coach, scheduleRequests, group.date, group.startTime)
     && !assignments.some((item) => item.date === group.date && item.startTime === group.startTime && item.coachId === coach.id)
@@ -137,8 +156,8 @@ export function PtAssignmentPage() {
     <Surface className="overflow-hidden">
       <div className="flex flex-col gap-3 border-b border-[#eadfd9] bg-white/75 p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
-          <span className={`grid size-9 place-items-center rounded-xl ${unassignedCount ? 'bg-[#fff0ec] text-[#b9523f]' : 'bg-emerald-50 text-emerald-700'}`}>{unassignedCount ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}</span>
-          <div><p className="text-[9px] font-black tracking-[.14em] text-brand-500">HÀNG CHỜ PHÂN PT</p><h2 className="mt-0.5 text-[16px] font-extrabold">{unassignedCount ? `${unassignedCount} booking · ${pendingGroups.length} nhóm cần xử lý` : 'Tuần này đã xếp đủ PT'}</h2></div>
+          <span className={`grid size-9 place-items-center rounded-xl ${unassignedCountForDate ? 'bg-[#fff0ec] text-[#b9523f]' : 'bg-emerald-50 text-emerald-700'}`}>{unassignedCountForDate ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}</span>
+          <div><p className="text-[9px] font-black tracking-[.14em] text-brand-500">HÀNG CHỜ PHÂN PT · {selectedDay?.short} {selectedDay?.label}</p><h2 className="mt-0.5 text-[16px] font-extrabold">{unassignedCountForDate ? `${unassignedCountForDate} booking · ${pendingGroupsForDate.length} nhóm cần xử lý` : 'Ngày này không có booking cần xếp'}</h2></div>
         </div>
         <div className="grid gap-2 sm:grid-cols-[minmax(230px,1fr)_180px]">
           <SearchInput className="!mt-0" placeholder="Tìm ngày, giờ hoặc khách..." value={queueSearch} onChange={(event) => setQueueSearch(event.target.value)} onClear={() => setQueueSearch('')} />
@@ -152,7 +171,7 @@ export function PtAssignmentPage() {
       <div className="grid xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="border-b border-[#eadfd9] bg-[#faf7f5]/70 xl:border-b-0 xl:border-r">
           <div className="flex items-center justify-between border-b px-4 py-3"><strong className="text-[12px]">Việc cần xử lý</strong><StatusBadge tone={visiblePendingGroups.length ? 'warning' : 'success'}>{visiblePendingGroups.length} nhóm</StatusBadge></div>
-          <div className="grid max-h-[620px] gap-2 overflow-y-auto p-3">{visiblePendingGroups.length ? visiblePendingGroups.map((group) => {
+          <div className="grid max-h-[620px] gap-2 overflow-y-auto p-3" key={date}>{visiblePendingGroups.length ? visiblePendingGroups.map((group) => {
             const day = operationWeek.find((item) => item.date === group.date);
             const coachesAvailable = availableCoachCount(group);
             const selected = group.date === date && group.startTime === slot && group.packageType === type;
@@ -161,10 +180,24 @@ export function PtAssignmentPage() {
               <p className="mt-2 text-[11px] font-bold">{packageMeta[group.packageType].shortName} · còn {group.remainingCount} khách cần lớp</p><p className="mt-1 truncate text-[10px] text-[#8a7e82]">{group.customerNames.join(' · ')}</p>
               <div className="mt-2 flex items-center justify-between border-t border-[#eee4df] pt-2"><span className={`text-[10px] font-bold ${coachesAvailable ? 'text-emerald-700' : 'text-[#a85140]'}`}>{coachesAvailable ? `${coachesAvailable} PT phù hợp` : 'Chưa có PT rảnh'}</span><span className="text-[10px] text-[#8d8085]">Cần {getRequiredCoachCount(group.customerNames.length, group.packageType)} PT</span></div>
             </button>;
-          }) : <div className="rounded-xl border border-dashed border-[#dfd2cd] bg-white p-8 text-center"><CheckCircle2 className="mx-auto text-emerald-700" size={22} /><strong className="mt-2 block text-[12px]">{pendingGroups.length ? 'Không có kết quả' : 'Đã xử lý hết hàng chờ'}</strong><p className="mt-1 text-[10px] text-[#8a7e82]">{pendingGroups.length ? 'Thử đổi bộ lọc.' : 'Có thể kiểm tra và công bố lịch tuần.'}</p></div>}</div>
+          }) : <div className="rounded-xl border border-dashed border-[#dfd2cd] bg-white p-8 text-center"><CheckCircle2 className="mx-auto text-emerald-700" size={22} /><strong className="mt-2 block text-[12px]">{pendingGroupsForDate.length ? 'Không có kết quả' : 'Ngày này không có booking cần xếp'}</strong><p className="mt-1 text-[10px] text-[#8a7e82]">{pendingGroupsForDate.length ? 'Thử đổi bộ lọc.' : 'Chọn ngày có số booking cần xếp để tiếp tục.'}</p></div>}</div>
         </aside>
 
         <section className="min-w-0 bg-white">
+          {demand === 0 ? (
+            <div className="grid min-h-[360px] place-items-center px-6 py-12 text-center">
+              <div>
+                <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-500">
+                  <CalendarX2 size={22} />
+                </span>
+                <strong className="mt-4 block text-base">Ngày này chưa có booking cần phân PT</strong>
+                <p className="mt-1.5 text-[11px] text-[#8a7e82]">
+                  Chọn ngày có booking trong tuần để xem khách và phân PT.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><p className="text-[9px] font-black tracking-[.14em] text-brand-500">CA ĐANG CHỌN · {selectedDay?.short} {selectedDay?.label}</p><StatusBadge tone={eligible.length ? 'success' : 'warning'}>{eligible.length} PT phù hợp</StatusBadge></div><h3 className="mt-1.5 text-xl font-extrabold">{slot}–{String(Number(slot.slice(0, 2)) + 1).padStart(2, '0')}:00 · {packageMeta[type].shortName}</h3><p className="mt-1 text-[11px] text-[#85797d]">{selectedCustomers.join(' · ') || 'Không có khách trong nhóm này'}</p></div><div className="flex gap-2">{[{ label: 'Khách', value: demand }, { label: 'PT cần', value: required }, { label: 'Đã xếp', value: relevant.length }].map((item) => <div className="min-w-[72px] rounded-xl bg-[#f7f2f0] px-3 py-2 text-center" key={item.label}><strong className="block text-lg leading-none">{item.value}</strong><small className="mt-1 block text-[9px] font-bold text-[#897c81]">{item.label}</small></div>)}</div></div>
 
           <div className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,.72fr)]">
@@ -178,6 +211,8 @@ export function PtAssignmentPage() {
               <div className="mt-4 border-t border-[#e6dcd7] pt-3"><div className="flex items-center gap-2"><CheckCircle2 size={15} className={unassignedCount ? 'text-[#a85140]' : 'text-emerald-700'} /><strong className="text-[11px]">Trạng thái công bố tuần</strong></div><p className="mt-1 text-[10px] leading-4 text-[#817479]">{unassignedCount ? `Còn ${unassignedCount} booking chưa được phân PT.` : 'Mọi booking đã đúng loại gói và sức chứa.'}</p></div>
             </div>
           </div>
+            </>
+          )}
         </section>
       </div>
     </Surface>
