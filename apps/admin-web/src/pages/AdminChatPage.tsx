@@ -63,6 +63,8 @@ export function AdminChatPage() {
   const [loading, setLoading] = useState(true);
   const [connected, setConnected] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [showNewMsgButton, setShowNewMsgButton] = useState(false);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId) ?? null;
   const selectedPeer = useMemo(() => {
@@ -89,6 +91,11 @@ export function AdminChatPage() {
     });
   };
 
+  const scrollToBottom = (behavior: 'smooth' | 'auto' = 'smooth') => {
+    listEndRef.current?.scrollIntoView({ behavior, block: 'end' });
+    setShowNewMsgButton(false);
+  };
+
   const applyMessageEvent = (event: ChatMessageEvent, openedRoomId: string | null) => {
     if (event.type !== 'MESSAGE_CREATED' || !event.messageId) return;
     const createdAt = event.createdAt ?? new Date().toISOString();
@@ -108,6 +115,14 @@ export function AdminChatPage() {
       void loadRooms();
     }
     if (openedRoomId === event.roomId) {
+      // Check if we are near bottom before merging the new message
+      let shouldAutoScroll = true;
+      if (scrollContainerRef.current) {
+        const { scrollHeight, scrollTop, clientHeight } = scrollContainerRef.current;
+        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+        shouldAutoScroll = distanceFromBottom < 120 || event.userId === meId;
+      }
+      
       mergeMessage({
         id: event.messageId,
         roomId: event.roomId,
@@ -115,6 +130,13 @@ export function AdminChatPage() {
         content: event.content ?? '',
         createdAt,
       });
+
+      if (shouldAutoScroll) {
+        setTimeout(() => scrollToBottom(), 50);
+      } else {
+        setShowNewMsgButton(true);
+      }
+
       if (meId) void backend.markRoomRead(event.roomId, meId).catch(() => undefined);
     }
   };
@@ -176,6 +198,7 @@ export function AdminChatPage() {
   useEffect(() => {
     if (!selectedRoomId || !meId) {
       setMessages([]);
+      setShowNewMsgButton(false);
       return;
     }
     let disposed = false;
@@ -186,7 +209,9 @@ export function AdminChatPage() {
       if (disposed) return;
       setMessages(nextMessages);
       setRooms((items) => items.map((room) => room.id === selectedRoomId ? { ...room, unreadCount: 0 } : room));
+      setTimeout(() => scrollToBottom('auto'), 50);
     }).catch((error) => toast.error(apiErrorMessage(error)));
+    
     const realtime = createAdminRoomRealtimeClient(selectedRoomId, {
       onMessage: (event) => applyMessageEvent(event, selectedRoomId),
       onStatusChange: setConnected,
@@ -199,14 +224,20 @@ export function AdminChatPage() {
     };
   }, [meId, selectedRoomId]);
 
-  useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, selectedRoomId]);
+  // Handle manual scroll to hide new msg button if user scrolled to bottom
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const { scrollHeight, scrollTop, clientHeight } = scrollContainerRef.current;
+    if (scrollHeight - scrollTop - clientHeight < 50) {
+      setShowNewMsgButton(false);
+    }
+  };
 
   const send = async () => {
     if (!selectedRoomId || !meId || !draft.trim()) return;
     const content = draft.trim();
     setDraft('');
+    setTimeout(() => scrollToBottom(), 50);
     try {
       const saved = await backend.sendMessage(selectedRoomId, meId, content);
       mergeMessage(saved);
@@ -221,23 +252,30 @@ export function AdminChatPage() {
     }
   };
 
-  return <div className="space-y-6">
-    <PageHeader
-      eyebrow="CHAT HỖ TRỢ"
-      title="Tin nhắn khách hàng"
-      description="Theo dõi và trả lời các hội thoại realtime giữa người dùng và Admin."
-      actions={<Button variant="secondary" disabled={loading} onClick={() => void loadRooms()}><RefreshCw size={15} /> Tải lại</Button>}
-    />
-    <Surface className="grid min-h-[68vh] overflow-hidden lg:grid-cols-[360px_minmax(0,1fr)]">
-      <aside className="border-b lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between border-b px-5 py-4">
-          <div><h3 className="font-extrabold">Hội thoại</h3><p className="mt-1 text-[11px] text-[#8b7e83]">{connected ? 'Live realtime' : 'Đang kết nối realtime...'}</p></div>
-          <span className={`size-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-[#c8babf]'}`} />
+  return <div className="h-[calc(100vh-100px)] flex flex-col space-y-6 overflow-hidden">
+    <div className="shrink-0">
+      <PageHeader
+        eyebrow="CHAT HỖ TRỢ"
+        title="Tin nhắn khách hàng"
+        description="Theo dõi và trả lời các hội thoại realtime giữa người dùng và Admin."
+        actions={<Button variant="secondary" disabled={loading} onClick={() => void loadRooms()}><RefreshCw size={15} /> Tải lại</Button>}
+      />
+    </div>
+    
+    <Surface className="flex min-h-0 flex-1 overflow-hidden lg:flex-row">
+      {/* Sidebar */}
+      <aside className="flex min-h-0 flex-col border-b lg:w-[360px] lg:shrink-0 lg:border-b-0 lg:border-r">
+        <div className="shrink-0">
+          <div className="flex items-center justify-between border-b px-5 py-4">
+            <div><h3 className="font-extrabold">Hội thoại</h3><p className="mt-1 text-[11px] text-[#8b7e83]">{connected ? 'Live realtime' : 'Đang kết nối realtime...'}</p></div>
+            <span className={`size-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-[#c8babf]'}`} />
+          </div>
+          <div className="border-b px-4 py-3">
+            <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch('')} placeholder="Tìm tên hoặc số điện thoại..." />
+          </div>
         </div>
-        <div className="border-b px-4 py-3">
-          <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch('')} placeholder="Tìm tên hoặc số điện thoại..." />
-        </div>
-        <div className="max-h-[62vh] overflow-y-auto">
+        
+        <div className="flex-1 overflow-y-auto">
           {loading ? <p className="p-5 text-sm font-semibold text-[#817479]">Đang tải hội thoại...</p> : null}
           {!loading && !rooms.length ? <EmptyState title="Chưa có hội thoại" description="Khi tạo account mới, hệ thống sẽ tự tạo direct room với Admin." /> : null}
           {!loading && rooms.length > 0 && !filteredRooms.length ? <EmptyState title="Không tìm thấy hội thoại" description="Thử tìm bằng tên hoặc số điện thoại khác." /> : null}
@@ -260,13 +298,20 @@ export function AdminChatPage() {
           })}
         </div>
       </aside>
-      <section className="flex min-h-[68vh] min-w-0 flex-col">
+      
+      {/* Main Chat Area */}
+      <section className="relative flex min-h-0 flex-1 flex-col bg-[#fbf8f6]">
         {selectedRoom ? <>
-          <header className="flex items-center gap-3 border-b px-5 py-4">
+          <header className="flex shrink-0 items-center gap-3 border-b bg-white px-5 py-4">
             <span className="grid size-11 place-items-center rounded-2xl bg-brand-100 font-extrabold text-brand-500">{initials(selectedPeer?.displayName ?? 'WG')}</span>
             <div className="min-w-0"><strong className="block truncate">{selectedPeer?.displayName ?? selectedRoom.name ?? 'Hội thoại'}</strong><small className="text-[#8b7e83]">{selectedPeer?.phone ?? selectedRoom.type}</small></div>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto bg-[#fbf8f6] p-5">
+          
+          <div 
+            className="flex-1 overflow-x-hidden overflow-y-auto space-y-3 p-5"
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+          >
             {messages.map((message) => {
               const mine = message.senderId === meId;
               return <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`} key={message.id}>
@@ -278,7 +323,20 @@ export function AdminChatPage() {
             })}
             <div ref={listEndRef} />
           </div>
-          <div className="flex gap-2 border-t bg-white p-4">
+          
+          {/* Floating new message button */}
+          {showNewMsgButton && (
+            <div className="absolute bottom-24 left-1/2 -translate-x-1/2">
+              <button 
+                onClick={() => scrollToBottom()}
+                className="rounded-full bg-brand-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg transition hover:bg-brand-600"
+              >
+                ↓ Có tin nhắn mới
+              </button>
+            </div>
+          )}
+
+          <div className="shrink-0 border-t bg-white p-4 flex gap-2">
             <textarea
               className="min-h-11 flex-1 resize-none rounded-2xl border border-[#ddd2cd] px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/8"
               onChange={(event) => setDraft(event.target.value)}
@@ -288,7 +346,7 @@ export function AdminChatPage() {
             />
             <Button className="h-11 self-end" disabled={!draft.trim()} onClick={() => void send()}><Send size={16} /> Gửi</Button>
           </div>
-        </> : <div className="grid flex-1 place-items-center p-8 text-center"><div><MessageCircle className="mx-auto text-brand-500" size={40} /><h3 className="mt-3 text-lg font-extrabold">Chọn một hội thoại</h3><p className="mt-2 text-sm text-[#817479]">Admin có thể trả lời trực tiếp tin nhắn realtime từ khách/PT.</p></div></div>}
+        </> : <div className="grid flex-1 place-items-center bg-white p-8 text-center"><div><MessageCircle className="mx-auto text-brand-500" size={40} /><h3 className="mt-3 text-lg font-extrabold">Chọn một hội thoại</h3><p className="mt-2 text-sm text-[#817479]">Admin có thể trả lời trực tiếp tin nhắn realtime từ khách/PT.</p></div></div>}
       </section>
     </Surface>
   </div>;

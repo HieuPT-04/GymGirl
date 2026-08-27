@@ -199,6 +199,26 @@ export type BackendErrorLogParams = {
   status?: string;
   method?: string;
 };
+/**
+ * PerformanceLog entity fields confirmed from backend entity:
+ * id, className, methodName, durationMs, severity, createdAt
+ * requestPath / requestMethod / requestId do NOT exist in entity — not included.
+ */
+export type BackendPerformanceLog = {
+  id: string;
+  className: string;
+  methodName: string;
+  durationMs: number;
+  severity: 'SLOW' | 'WARNING' | 'CRITICAL';
+  createdAt: string;
+};
+export type BackendPerformanceLogParams = {
+  page?: number;
+  size?: number;
+  sort?: string;
+  minDurationMs?: number;
+};
+
 export type BackendNotification = {
   id: string;
   type: string;
@@ -497,6 +517,16 @@ export const backend = {
     unwrap<BackendErrorLogDetail>(api.get(`/admin/error-logs/${id}`)),
   deleteErrorLog: (id: string) =>
     unwrap<void>(api.delete(`/admin/error-logs/${id}`)),
+  /** GET /admin/performance-logs?minDurationMs=N&page=P&size=S&sort=createdAt,desc */
+  performanceLogs: (params: BackendPerformanceLogParams) =>
+    unwrap<BackendPage<BackendPerformanceLog>>(
+      api.get('/admin/performance-logs', { params }),
+    ),
+  /** GET /admin/performance-logs/severity/{severity}?page=P&size=S&sort=createdAt,desc */
+  performanceLogsBySeverity: (severity: string, params: Omit<BackendPerformanceLogParams, 'minDurationMs'>) =>
+    unwrap<BackendPage<BackendPerformanceLog>>(
+      api.get(`/admin/performance-logs/severity/${severity}`, { params }),
+    ),
   coachChangeRequests: (branchId: string) =>
     unwrap<BackendCoachChangeRequest[]>(
       api.get('/admin/coach-change-requests', { params: { branchId } }),
