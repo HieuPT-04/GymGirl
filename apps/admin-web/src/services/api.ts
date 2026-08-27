@@ -178,6 +178,70 @@ export type BackendAuditLog = {
   reason?: string | null;
   createdAt: string;
 };
+export type BackendErrorLogListItem = {
+  id: string;
+  exceptionType: string;
+  message?: string | null;
+  requestMethod?: string | null;
+  requestPath?: string | null;
+  statusCode?: number | null;
+  requestId?: string | null;
+  createdAt: string;
+};
+export type BackendErrorLogDetail = BackendErrorLogListItem & {
+  stackTrace?: string | null;
+};
+export type BackendErrorLogParams = {
+  page?: number;
+  size?: number;
+  sort?: string;
+  search?: string;
+  status?: string;
+  method?: string;
+};
+export type BackendNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  readAt?: string | null;
+  createdAt: string;
+};
+export type BackendUserSummary = {
+  id: string;
+  phone: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  roles: string[];
+};
+export type BackendRoomType = 'DIRECT' | 'GROUP';
+export type BackendRoomRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type BackendRoom = {
+  id: string;
+  type: BackendRoomType;
+  name?: string | null;
+  ownerId?: string | null;
+  createdAt?: string | null;
+  lastMessage?: string | null;
+  lastMessageAt?: string | null;
+  unreadCount?: number;
+};
+export type BackendRoomMember = {
+  id: string;
+  roomId: string;
+  userId: string;
+  role: BackendRoomRole;
+  joinedAt?: string | null;
+};
+export type BackendMessage = {
+  id: string;
+  roomId: string;
+  senderId: string;
+  content: string;
+  createdAt?: string | null;
+};
 export type BackendCoachChangeRequest = {
   id: string;
   coachId: string;
@@ -340,6 +404,26 @@ export const backend = {
     unwrap<void>(api.post('/auth/logout', { refreshToken })),
   logoutAll: () => unwrap<void>(api.post('/auth/logout-all')),
   me: () => unwrap<{ id: string; phone: string; roles: string[] }>(api.get('/me')),
+  userSummaries: (ids: string[]) =>
+    ids.length
+      ? unwrap<BackendUserSummary[]>(api.get('/users/summaries', { params: { ids: ids.join(',') } }))
+      : Promise.resolve([]),
+  notifications: () => unwrap<BackendNotification[]>(api.get('/me/notifications')),
+  markNotificationRead: (notificationId: string) =>
+    unwrap<BackendNotification>(api.patch(`/me/notifications/${notificationId}/read`)),
+  markAllNotificationsRead: () => unwrap<void>(api.patch('/me/notifications/read-all')),
+  ensureAdminChatRooms: () =>
+    unwrap<{ processed: number }>(api.post('/admin/chat/ensure-default-rooms')),
+  rooms: (userId: string) =>
+    unwrap<BackendRoom[]>(api.get(`/rooms/user/${userId}`)),
+  roomMembers: (roomId: string) =>
+    unwrap<BackendRoomMember[]>(api.get(`/rooms/${roomId}/members`)),
+  messages: (roomId: string) =>
+    unwrap<BackendMessage[]>(api.get(`/messages/${roomId}`)),
+  sendMessage: (roomId: string, senderId: string, content: string) =>
+    unwrap<BackendMessage>(api.post(`/messages/${roomId}`, { senderId, content })),
+  markRoomRead: (roomId: string, userId: string) =>
+    unwrap<void>(api.post(`/messages-read/rooms/${roomId}/read`, undefined, { params: { userId } })),
   branches: () => unwrap<Array<{ id: string; code: string; name: string; status: string }>>(api.get('/admin/branches')),
   createBranch: (payload: { code: string; name: string; address?: string; phone?: string }) =>
     unwrap<{ id: string; code: string; name: string; address?: string | null; phone?: string | null; status: string }>(
@@ -407,6 +491,12 @@ export const backend = {
     unwrap<BackendReportSourceRow[]>(api.get('/admin/reports/drill-down', { params })),
   auditLogs: (branchId: string) =>
     unwrap<BackendAuditLog[]>(api.get('/admin/audit-logs', { params: { branchId } })),
+  errorLogs: (params: BackendErrorLogParams) =>
+    unwrap<BackendPage<BackendErrorLogListItem>>(api.get('/admin/error-logs', { params })),
+  errorLog: (id: string) =>
+    unwrap<BackendErrorLogDetail>(api.get(`/admin/error-logs/${id}`)),
+  deleteErrorLog: (id: string) =>
+    unwrap<void>(api.delete(`/admin/error-logs/${id}`)),
   coachChangeRequests: (branchId: string) =>
     unwrap<BackendCoachChangeRequest[]>(
       api.get('/admin/coach-change-requests', { params: { branchId } }),

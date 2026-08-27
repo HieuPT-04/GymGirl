@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { apiErrorMessage, backend, type BackendAuditLog, type BackendBookingDemand, type BackendClassSession, type BackendCoachChangeRequest, type BackendCustomer, type BackendFinalAssessmentQueueItem, type BackendScheduleOperations, type BackendScheduleWeek } from '../services/api';
+import { apiErrorMessage, backend, type BackendAuditLog, type BackendBookingDemand, type BackendClassSession, type BackendCoachChangeRequest, type BackendCustomer, type BackendFinalAssessmentQueueItem, type BackendNotification, type BackendScheduleOperations, type BackendScheduleWeek } from '../services/api';
 import { packageMeta, type AuditLog, type BodyMeasures, type Booking, type Coach, type CoachScheduleRequest, type Customer, type CustomerPackage, type FinalAssessment, type GymSettings, type PackageType, type Payment, type ScheduleStatus, type SlotAssignment } from '../types/admin';
 import { canUsePackage } from '../utils/payments';
 import { isCoachAvailable } from '../utils/scheduling';
@@ -34,6 +34,8 @@ type AdminStoreValue = {
   assessments: FinalAssessment[];
   payments: Payment[];
   auditLogs: AuditLog[];
+  notifications: BackendNotification[];
+  unreadNotificationCount: number;
   settings: GymSettings;
   scheduleStatus: ScheduleStatus;
   operationWeek: OperationDay[];
@@ -52,6 +54,8 @@ type AdminStoreValue = {
   assignAssessmentCoach: (id: string, coachId: string) => Promise<boolean>;
   approveAssessment: (id: string) => Promise<boolean>;
   rejectAssessment: (id: string, reason: string) => Promise<boolean>;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
 };
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
@@ -173,6 +177,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [assessments, setAssessments] = useState<FinalAssessment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [notifications, setNotifications] = useState<BackendNotification[]>([]);
   const [settings, setSettings] = useState(defaultSettings);
   const [scheduleStatus, setScheduleStatus] = useState<ScheduleStatus>('DRAFT');
   const [activeBranchId, setActiveBranchId] = useState('');
@@ -208,13 +213,14 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         setActiveBranchId(branch.id);
         const remoteCustomers = await loadAllCustomers(branch.id);
         const packageLists = await Promise.all(remoteCustomers.map((customer) => backend.customerPackages(customer.id)));
-        const [remoteCoaches, weeks, remoteAssessments, remoteAuditLogs, remoteCoachChangeRequests, remoteSettings] = await Promise.all([
+        const [remoteCoaches, weeks, remoteAssessments, remoteAuditLogs, remoteCoachChangeRequests, remoteSettings, remoteNotifications] = await Promise.all([
           backend.coaches(branch.id),
           backend.scheduleWeeks(branch.id),
           backend.finalAssessments(branch.id),
           backend.auditLogs(branch.id),
           backend.coachChangeRequests(branch.id),
           backend.operationSettings(branch.id),
+          backend.notifications(),
         ]);
         const planningStatuses = ['PT_AVAILABILITY_OPEN', 'PREPARING_CUSTOMER_BOOKING', 'CUSTOMER_BOOKING_OPEN', 'SCHEDULING'];
         const planningWeek = [...weeks].reverse().find((item) => planningStatuses.includes(item.status))
@@ -256,6 +262,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           noShowDeductsSession: remoteSettings.noShowDeductsSession,
         });
         setAuditLogs(remoteAuditLogs.map(auditLogFromApi));
+        setNotifications(remoteNotifications);
         setScheduleWeekViews(weekViews);
         setScheduleRequests(coachRanges.flatMap(({ coach, ranges }) => ranges.filter((range) => range.type === 'AVAILABLE').flatMap((range) => {
           const start = new Date(range.startsAt);
@@ -287,6 +294,13 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     if (!activeBranchId) return;
     const remoteAuditLogs = await backend.auditLogs(activeBranchId);
     setAuditLogs(remoteAuditLogs.map(auditLogFromApi));
+  };
+  const refreshNotifications = async () => {
+    setNotifications(await backend.notifications());
+  };
+  const markNotificationRead = async (id: string) => {
+    const updated = await backend.markNotificationRead(id);
+    setNotifications((items) => items.map((item) => item.id === id ? updated : item));
   };
   const log = (_action: string, _target: string, _detail: string) => {
     void refreshAuditLogs().catch(() => undefined);
@@ -769,7 +783,15 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshNotifications().catch(() => undefined);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const unreadNotificationCount = notifications.filter((item) => !item.readAt).length;
+  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#faf7f5] p-5">

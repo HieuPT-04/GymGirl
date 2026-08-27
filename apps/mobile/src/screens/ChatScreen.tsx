@@ -37,6 +37,7 @@ function getInitials(name?: string | null): string {
 }
 
 function avatarColor(seed?: string | null): string {
+  if (seed?.trim().toLocaleLowerCase("vi") === "admin") return "#5E72AA";
   const palette = ["#B91F55", "#EE725F", "#38755B", "#5E72AA", "#A85CB0", "#C08B1E"];
   const safeSeed = seed?.trim() || "?";
   let hash = 0;
@@ -85,6 +86,22 @@ function resolveAttachmentUrl(url: string) {
     : `${backendApiUrl}${url}`;
 }
 
+function resolveUserDisplayName(user?: BackendUserSummary | null) {
+  if (!user) return "";
+  if (user.roles?.some((role) => role.toUpperCase().includes("ADMIN"))) return "Admin";
+  return user.displayName || user.phone;
+}
+
+function isPhoneLike(value?: string | null) {
+  return Boolean(value?.trim().replace(/[\s().-]/g, "").match(/^\+?\d{8,}$/));
+}
+
+function resolveAvatarName(value?: string | null) {
+  const safeValue = value?.trim();
+  if (!safeValue || isPhoneLike(safeValue)) return "U";
+  return safeValue;
+}
+
 function isImageAttachment(attachment: BackendMessageAttachment) {
   const contentType = attachment.contentType ?? "";
   const fileName = attachment.fileName ?? attachment.url;
@@ -124,7 +141,7 @@ function FoundUserCard({
     ]).start();
   }, []);
 
-  const displayName = user.displayName || user.phone;
+  const displayName = resolveUserDisplayName(user);
 
   return (
     <Animated.View style={{ transform: [{ translateY: slideY }], opacity }}>
@@ -135,7 +152,7 @@ function FoundUserCard({
         style={({ pressed }) => [styles.foundCard, pressed && styles.foundCardPressed]}
       >
         <View style={styles.foundAvatarWrap}>
-          <Avatar name={displayName} avatarUrl={user.avatarUrl} size={64} />
+          <Avatar name={resolveAvatarName(displayName)} avatarUrl={user.avatarUrl} size={64} />
           {loading ? (
             <View style={styles.foundAvatarOverlay}>
               <ActivityIndicator size="small" color={colors.white} />
@@ -184,7 +201,7 @@ function ConvRow({
       style={({ pressed }) => [styles.convRow, pressed && styles.convRowPressed]}
     >
       <View style={styles.avatarPresenceWrap}>
-        <Avatar name={title} avatarUrl={avatarUrl} size={52} />
+        <Avatar name={resolveAvatarName(title)} avatarUrl={avatarUrl} size={52} />
         {online ? <View style={styles.onlineBadge} /> : null}
       </View>
       <View style={styles.convInfo}>
@@ -216,6 +233,7 @@ function ChatPanel({
   members,
   connected,
   peerOnline,
+  userSummaries,
   loading,
   selectedRoom,
   roomTitle,
@@ -233,6 +251,7 @@ function ChatPanel({
   members: BackendRoomMember[];
   connected: boolean;
   peerOnline: boolean;
+  userSummaries: Record<string, BackendUserSummary>;
   loading: boolean;
   selectedRoom: BackendRoom | null;
   roomTitle: string;
@@ -347,7 +366,7 @@ function ChatPanel({
         <Pressable onPress={onBack} style={styles.backBtn} hitSlop={12}>
           <Text style={styles.backBtnText}>‹</Text>
         </Pressable>
-        <Avatar name={roomTitle} avatarUrl={roomAvatarUrl} size={36} />
+        <Avatar name={resolveAvatarName(roomTitle)} avatarUrl={roomAvatarUrl} size={36} />
         <View style={styles.chatHeaderInfo}>
           <Text style={styles.chatHeaderName} numberOfLines={1}>
             {roomTitle}
@@ -377,10 +396,19 @@ function ChatPanel({
           renderItem={({ item }) => {
             const mine = item.senderId === currentUserId;
             const attachments = attachmentsByMessageId[item.id] ?? [];
+            const sender = userSummaries[item.senderId];
+            const senderName = selectedRoom?.type === "DIRECT"
+              ? roomTitle
+              : sender
+                ? resolveUserDisplayName(sender)
+                : "U";
+            const senderAvatarUrl = selectedRoom?.type === "DIRECT"
+              ? roomAvatarUrl
+              : sender?.avatarUrl;
             return (
               <View style={[styles.msgRow, mine && styles.msgRowMine]}>
                 {!mine && (
-                  <Avatar name={item.senderId ?? "?"} size={28} />
+                  <Avatar name={resolveAvatarName(senderName)} avatarUrl={senderAvatarUrl} size={28} />
                 )}
                 <View style={[styles.bubble, mine && styles.bubbleMine]}>
                   {attachments.map((attachment) =>
@@ -542,7 +570,7 @@ export function ChatScreen({
     const peer = getPeerForRoom(room);
     if (peer) {
       return {
-        title: peer.displayName || peer.phone,
+        title: resolveUserDisplayName(peer),
         subtitle: peer.phone,
         avatarUrl: peer.avatarUrl,
       };
@@ -618,6 +646,7 @@ export function ChatScreen({
         members={members}
         connected={connected}
         peerOnline={getPeerOnline(selectedRoom)}
+        userSummaries={userSummaries}
         loading={loading}
         selectedRoom={selectedRoom}
         roomTitle={presentation.title}
@@ -706,13 +735,13 @@ export function ChatScreen({
             {pendingInvites.map((invite) => (
               <View key={invite.id} style={styles.inviteCard}>
                 <Avatar
-                  name={invite.inviter.displayName || invite.inviter.phone}
+                  name={resolveAvatarName(resolveUserDisplayName(invite.inviter))}
                   avatarUrl={invite.inviter.avatarUrl}
                   size={48}
                 />
                 <View style={styles.inviteInfo}>
                   <Text style={styles.inviteName} numberOfLines={1}>
-                    {invite.inviter.displayName || invite.inviter.phone}
+                    {resolveUserDisplayName(invite.inviter)}
                   </Text>
                   <Text style={styles.invitePhone} numberOfLines={1}>
                     {invite.inviter.phone} muốn kết bạn/chat
@@ -751,7 +780,7 @@ export function ChatScreen({
                   >
                     <View style={styles.storyAvatarRing}>
                       <Avatar
-                        name={presentation.title}
+                        name={resolveAvatarName(presentation.title)}
                         avatarUrl={presentation.avatarUrl}
                         size={52}
                       />

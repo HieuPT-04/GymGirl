@@ -4,10 +4,14 @@ import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.common.api.FieldErrorDetail;
 import com.gymgirl.backend.common.api.RequestIdSupport;
 import com.gymgirl.backend.observability.RequestLogContext;
+import com.gymgirl.backend.errorLog.services.ErrorLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+
 import java.util.List;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -18,13 +22,28 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private ErrorLogService errorLogService;
+
+    @Autowired(required = false)
+    void setErrorLogService(ErrorLogService errorLogService) {
+        this.errorLogService = errorLogService;
+    }
+
     @ExceptionHandler(AppException.class)
     ResponseEntity<ApiResponse<Void>> handleAppException(
             AppException exception,
             HttpServletRequest request
     ) {
         ErrorCode errorCode = exception.getErrorCode();
+
         RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 exception.getMessage(),
@@ -32,7 +51,10 @@ public class GlobalExceptionHandler {
                 null,
                 RequestIdSupport.resolve(request)
         );
-        return ResponseEntity.status(errorCode.getStatus()).body(response);
+
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(response);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -40,20 +62,33 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException exception,
             HttpServletRequest request
     ) {
-        RequestLogContext.setErrorCode(request, ErrorCode.VALIDATION_ERROR);
+        ErrorCode errorCode = ErrorCode.VALIDATION_ERROR;
+
+        RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         List<FieldErrorDetail> errors = exception.getBindingResult()
                 .getFieldErrors()
                 .stream()
-                .map(error -> new FieldErrorDetail(error.getField(), error.getDefaultMessage()))
+                .map(error -> new FieldErrorDetail(
+                        error.getField(),
+                        error.getDefaultMessage()
+                ))
                 .toList();
 
         ApiResponse<Void> response = ApiResponse.error(
-                ErrorCode.VALIDATION_ERROR,
-                ErrorCode.VALIDATION_ERROR.getMessage(),
+                errorCode,
+                errorCode.getMessage(),
                 request.getRequestURI(),
                 errors,
                 RequestIdSupport.resolve(request)
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
@@ -62,7 +97,16 @@ public class GlobalExceptionHandler {
             ConstraintViolationException exception,
             HttpServletRequest request
     ) {
-        RequestLogContext.setErrorCode(request, ErrorCode.VALIDATION_ERROR);
+        ErrorCode errorCode = ErrorCode.VALIDATION_ERROR;
+
+        RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         List<FieldErrorDetail> errors = exception.getConstraintViolations()
                 .stream()
                 .map(violation -> new FieldErrorDetail(
@@ -72,12 +116,13 @@ public class GlobalExceptionHandler {
                 .toList();
 
         ApiResponse<Void> response = ApiResponse.error(
-                ErrorCode.VALIDATION_ERROR,
-                ErrorCode.VALIDATION_ERROR.getMessage(),
+                errorCode,
+                errorCode.getMessage(),
                 request.getRequestURI(),
                 errors,
                 RequestIdSupport.resolve(request)
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
@@ -86,14 +131,24 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException exception,
             HttpServletRequest request
     ) {
-        RequestLogContext.setErrorCode(request, ErrorCode.INVALID_REQUEST);
+        ErrorCode errorCode = ErrorCode.INVALID_REQUEST;
+
+        RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         ApiResponse<Void> response = ApiResponse.error(
-                ErrorCode.INVALID_REQUEST,
-                ErrorCode.INVALID_REQUEST.getMessage(),
+                errorCode,
+                errorCode.getMessage(),
                 request.getRequestURI(),
                 null,
                 RequestIdSupport.resolve(request)
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
@@ -103,7 +158,15 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.ACCESS_DENIED;
+
         RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 errorCode.getMessage(),
@@ -111,7 +174,10 @@ public class GlobalExceptionHandler {
                 null,
                 RequestIdSupport.resolve(request)
         );
-        return ResponseEntity.status(errorCode.getStatus()).body(response);
+
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(response);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -120,7 +186,15 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.RESOURCE_NOT_FOUND;
+
         RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 errorCode.getMessage(),
@@ -128,7 +202,10 @@ public class GlobalExceptionHandler {
                 null,
                 RequestIdSupport.resolve(request)
         );
-        return ResponseEntity.status(errorCode.getStatus()).body(response);
+
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(response);
     }
 
     @ExceptionHandler(Exception.class)
@@ -137,7 +214,15 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
+
         RequestLogContext.setErrorCode(request, errorCode);
+
+        saveErrorLog(
+                exception,
+                request,
+                errorCode
+        );
+
         ApiResponse<Void> response = ApiResponse.error(
                 errorCode,
                 errorCode.getMessage(),
@@ -145,6 +230,34 @@ public class GlobalExceptionHandler {
                 null,
                 RequestIdSupport.resolve(request)
         );
-        return ResponseEntity.status(errorCode.getStatus()).body(response);
+
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(response);
+    }
+
+    private void saveErrorLog(
+            Exception exception,
+            HttpServletRequest request,
+            ErrorCode errorCode
+    ) {
+        try {
+            if (errorLogService == null) {
+                return;
+            }
+            errorLogService.save(
+                    exception,
+                    request.getMethod(),
+                    request.getRequestURI(),
+                    errorCode.getStatus().value(),
+                    RequestIdSupport.resolve(request)
+            );
+        } catch (Exception logException) {
+            // Không để lỗi ghi log làm chết exception handler
+            System.err.println(
+                    "Failed to save error log: "
+                            + logException.getMessage()
+            );
+        }
     }
 }

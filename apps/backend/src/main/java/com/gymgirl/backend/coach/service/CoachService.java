@@ -26,6 +26,7 @@ import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.room.services.AdminDirectChatService;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
@@ -54,6 +55,7 @@ public class CoachService {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final AdminDirectChatService adminDirectChatService;
 
     @Transactional
     public CoachResponse create(UUID actorId, CreateCoachRequest request) {
@@ -76,6 +78,7 @@ public class CoachService {
                 request.employmentType(),
                 now
         ));
+        adminDirectChatService.ensureDefaultAdminRooms(account.getId());
         CoachResponse response = coachMapper.toResponse(coach);
         audit(actorId, coach, "COACH_CREATED", response);
         return response;

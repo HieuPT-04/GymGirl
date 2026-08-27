@@ -310,15 +310,6 @@ export function FloatingChatButton({
         },
       ]}
     >
-      {/* Badge */}
-      {unreadCount > 0 ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {unreadCount > 9 ? "9+" : String(unreadCount)}
-          </Text>
-        </View>
-      ) : null}
-
       {/* Button circle */}
       <View style={styles.button}>
         {/* Chat icon – speech bubble */}
@@ -332,6 +323,13 @@ export function FloatingChatButton({
             <View style={styles.dot} />
           </View>
         </View>
+        {unreadCount > 0 ? (
+          <View style={styles.badge} pointerEvents="none">
+            <Text style={styles.badgeText}>
+              {unreadCount > 9 ? "9+" : String(unreadCount)}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </Animated.View>
   );
@@ -342,8 +340,8 @@ export function FloatingChatButton({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    width: TOTAL_SIZE,
-    height: TOTAL_SIZE,
+    width: TOTAL_SIZE + 10,
+    height: TOTAL_SIZE + 10,
     zIndex: 9000,
     elevation: 9000,
   },
@@ -360,24 +358,25 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: 0,
-    right: 0,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: "#FF3B30",
+    top: 4,
+    right: 4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
-    zIndex: 10,
-    borderWidth: 1.5,
-    borderColor: colors.white,
+    zIndex: 20,
+    elevation: 9001,
+    borderWidth: 1,
+    borderColor: "rgba(185,31,85,0.25)",
   },
   badgeText: {
-    color: colors.white,
+    color: colors.berry,
     fontFamily: fonts.bold,
-    fontSize: 10,
-    lineHeight: 12,
+    fontSize: 11,
+    lineHeight: 13,
   },
   iconWrap: {
     width: BUTTON_SIZE * 0.55,

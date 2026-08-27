@@ -17,8 +17,10 @@ const ScheduleBookingsPage = lazy(() => import('./pages/ScheduleBookingsPage').t
 const CoachesPage = lazy(() => import('./pages/CoachesPage').then((module) => ({ default: module.CoachesPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
+const AdminChatPage = lazy(() => import('./pages/AdminChatPage').then((module) => ({ default: module.AdminChatPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 const AuditLogsPage = lazy(() => import('./pages/AuditLogsPage').then((module) => ({ default: module.AuditLogsPage })));
+const ErrorLogsPage = lazy(() => import('./pages/ErrorLogsPage').then((module) => ({ default: module.ErrorLogsPage })));
 
 function PageLoader() {
   return <div className="grid min-h-[50vh] place-items-center"><div className="text-center"><span className="mx-auto block size-9 animate-spin rounded-full border-4 border-brand-100 border-t-brand-500" /><p className="mt-3 text-sm font-semibold text-[#817479]">Đang tải dữ liệu vận hành...</p></div></div>;
@@ -65,8 +67,10 @@ export default function AdminApp() {
     <Route path="/coaches" element={<CoachesPage />} />
     <Route path="/reports" element={<ReportsPage />} />
     <Route path="/notifications" element={<NotificationsPage />} />
+    <Route path="/chat" element={<AdminChatPage />} />
     <Route path="/settings" element={<SettingsPage />} />
     <Route path="/audit" element={<AuditLogsPage />} />
+    <Route path="/error-logs" element={<ErrorLogsPage />} />
     <Route path="*" element={<Navigate to="/dashboard" replace />} />
   </Route></Routes></Suspense></AdminStoreProvider>;
 }

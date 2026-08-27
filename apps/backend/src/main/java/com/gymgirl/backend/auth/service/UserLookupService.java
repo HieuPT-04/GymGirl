@@ -51,15 +51,15 @@ public class UserLookupService {
     }
 
     private UserSummaryResponse toSummary(UserAccount account) {
-        String displayName = customerRepository.findByUserAccountId(account.getId())
-                .map(customer -> customer.getFullName())
-                .or(() -> coachRepository.findByUserAccountId(account.getId())
-                        .map(coach -> coach.getFullName()))
-                .orElse(account.getNormalizedPhone());
         List<String> roles = account.getRoles().stream()
                 .map(role -> role.getCode())
                 .sorted()
                 .toList();
+        String displayName = customerRepository.findByUserAccountId(account.getId())
+                .map(customer -> customer.getFullName())
+                .or(() -> coachRepository.findByUserAccountId(account.getId())
+                        .map(coach -> coach.getFullName()))
+                .orElseGet(() -> roles.contains("ADMIN") ? "Admin" : account.getNormalizedPhone());
         return new UserSummaryResponse(
                 account.getId(),
                 account.getNormalizedPhone(),

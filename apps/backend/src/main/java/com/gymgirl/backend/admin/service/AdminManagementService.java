@@ -26,6 +26,7 @@ import com.gymgirl.backend.branch.model.BranchStatus;
 import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.room.services.AdminDirectChatService;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -48,6 +49,7 @@ public class AdminManagementService {
     private final AdminMapper adminMapper;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
+    private final AdminDirectChatService adminDirectChatService;
 
     @Transactional
     public AdminResponse create(UUID actorId, CreateAdminRequest request) {
@@ -67,6 +69,7 @@ public class AdminManagementService {
         );
         assignBranches(account.getId(), request.branchIds());
         assignPermissions(account.getId(), request.permissions());
+        adminDirectChatService.ensureDefaultAdminRooms(account.getId());
 
         AdminResponse response = adminMapper.toResponse(
                 account,

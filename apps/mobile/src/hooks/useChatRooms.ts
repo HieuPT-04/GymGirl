@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DeviceEventEmitter } from "react-native";
 import {
   AuthSession,
   BackendDirectChatInvite,
@@ -19,6 +20,7 @@ import {
 
 type RealtimeClient = ReturnType<typeof createChatRealtimeClient>;
 type InboxRealtimeClient = ReturnType<typeof createChatInboxRealtimeClient>;
+const CHAT_UNREAD_COUNT_EVENT = "gymgirl-chat-unread-count";
 
 export function useChatRooms(session: AuthSession | null) {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export function useChatRooms(session: AuthSession | null) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const realtimeRef = useRef<RealtimeClient | null>(null);
   const inboxRealtimeRef = useRef<InboxRealtimeClient | null>(null);
+  const refreshConversationSummariesRef = useRef<(() => Promise<void>) | null>(null);
 
   const selectedRoom = useMemo(
     () => rooms.find((room) => room.id === selectedRoomId) ?? null,
@@ -83,13 +86,39 @@ export function useChatRooms(session: AuthSession | null) {
     });
   }, []);
 
+  const roomTime = useCallback((room: BackendRoom) => {
+    return room.lastMessageAt ?? room.createdAt ?? "";
+  }, []);
+
+  const dedupeDirectRooms = useCallback(
+    (
+      nextRooms: BackendRoom[],
+      membersByRoomId: Record<string, BackendRoomMember[]>,
+      userId: string,
+    ) => {
+      const byKey = new Map<string, BackendRoom>();
+      nextRooms.forEach((room) => {
+        const peerId = membersByRoomId[room.id]?.find((member) => member.userId !== userId)?.userId;
+        const key = room.type === "DIRECT" && peerId ? `DIRECT:${peerId}` : room.id;
+        const current = byKey.get(key);
+        if (!current || roomTime(room).localeCompare(roomTime(current)) > 0) {
+          byKey.set(key, room);
+        }
+      });
+      return sortRooms(Array.from(byKey.values()));
+    },
+    [roomTime, sortRooms],
+  );
+
   const applyConversationMessage = useCallback(
     (event: ChatMessageEvent, openedRoomId: string | null) => {
       if (event.type !== "MESSAGE_CREATED" || !event.messageId) return;
       const createdAt = event.createdAt ?? new Date().toISOString();
       setRooms((current) => {
+        let matchedRoom = false;
         const nextRooms = current.map((room) => {
           if (room.id !== event.roomId) return room;
+          matchedRoom = true;
           const incoming = Boolean(currentUserId && event.userId !== currentUserId);
           const shouldCountUnread = incoming && openedRoomId !== event.roomId;
           return {
@@ -99,6 +128,9 @@ export function useChatRooms(session: AuthSession | null) {
             unreadCount: shouldCountUnread ? (room.unreadCount ?? 0) + 1 : room.unreadCount ?? 0,
           };
         });
+        if (!matchedRoom) {
+          void refreshConversationSummariesRef.current?.();
+        }
         return sortRooms(nextRooms);
       });
     },
@@ -142,33 +174,51 @@ export function useChatRooms(session: AuthSession | null) {
         ),
       );
       const summaries = userIds.length ? await backend.userSummaries(userIds, session) : [];
-      setRooms(sortRooms(nextRooms));
+      const visibleRooms = dedupeDirectRooms(nextRooms, nextMembersByRoomId, me.id);
+      setRooms(visibleRooms);
       setPendingInvites(nextInvites);
       setRoomMembersByRoomId(nextMembersByRoomId);
       setUserSummaries(Object.fromEntries(summaries.map((summary) => [summary.id, summary])));
       setSelectedRoomId((current) =>
-        current && nextRooms.some((room) => room.id === current) ? current : null,
+        current && visibleRooms.some((room) => room.id === current) ? current : null,
       );
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "Không tải được phòng chat.");
     } finally {
       setLoading(false);
     }
-  }, [session, sortRooms]);
+  }, [dedupeDirectRooms, session]);
 
   const refreshConversationSummaries = useCallback(async () => {
     if (!session || !currentUserId) return;
     try {
       const nextRooms = await backend.rooms(currentUserId, session);
-      setRooms(sortRooms(nextRooms));
+      const roomMembersEntries = await Promise.all(
+        nextRooms.map(async (room) => {
+          const roomMembers = await backend.roomMembers(room.id, session);
+          return [room.id, roomMembers] as const;
+        }),
+      );
+      const nextMembersByRoomId = Object.fromEntries(roomMembersEntries);
+      setRoomMembersByRoomId(nextMembersByRoomId);
+      setRooms(dedupeDirectRooms(nextRooms, nextMembersByRoomId, currentUserId));
     } catch {
       // Keep the optimistic realtime state if the lightweight refresh fails.
     }
-  }, [currentUserId, session, sortRooms]);
+  }, [currentUserId, dedupeDirectRooms, session]);
+
+  useEffect(() => {
+    refreshConversationSummariesRef.current = refreshConversationSummaries;
+  }, [refreshConversationSummaries]);
 
   useEffect(() => {
     void loadRooms();
   }, [loadRooms]);
+
+  useEffect(() => {
+    const unreadTotal = rooms.reduce((sum, room) => sum + (room.unreadCount ?? 0), 0);
+    DeviceEventEmitter.emit(CHAT_UNREAD_COUNT_EVENT, unreadTotal);
+  }, [rooms]);
 
   useEffect(() => {
     if (!session || !selectedRoomId) {
@@ -494,13 +544,14 @@ export function useChatRooms(session: AuthSession | null) {
           [accepted.invite.invitedUser.id]: accepted.invite.invitedUser,
         }));
         setSelectedRoomId(accepted.room.id);
+        void loadRooms();
       } catch (error) {
         setStatusMessage(error instanceof Error ? error.message : "Không chấp nhận được lời mời.");
       } finally {
         setStartingChat(false);
       }
     },
-    [session, sortRooms],
+    [loadRooms, session, sortRooms],
   );
 
   const rejectInvite = useCallback(

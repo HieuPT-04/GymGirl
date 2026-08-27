@@ -19,6 +19,7 @@ import com.gymgirl.backend.customer.model.CustomerStatus;
 import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.room.services.AdminDirectChatService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,6 +42,7 @@ public class CustomerService {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final AdminDirectChatService adminDirectChatService;
 
     @Transactional
     public CustomerResponse create(UUID actorId, CreateCustomerRequest request) {
@@ -69,6 +71,7 @@ public class CustomerService {
         CustomerResponse response = customerMapper.toResponse(
                 customerRepository.save(customer)
         );
+        adminDirectChatService.ensureDefaultAdminRooms(account.getId());
         appendAudit(actorId, customer, "CUSTOMER_CREATED", null, response, null);
         return response;
     }

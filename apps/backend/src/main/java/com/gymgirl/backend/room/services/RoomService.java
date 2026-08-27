@@ -29,7 +29,7 @@ public class RoomService {
     private final MessageRepository messageRepository;
     private final RoomRealtimePublisher roomRealtimePublisher;
     @Transactional
-    public Room createDirectRoom(UUID userA, UUID userB) {
+    public synchronized Room createDirectRoom(UUID userA, UUID userB) {
 
         if (userA.equals(userB)) {
             throw new AppException(ErrorCode.ROOM_DIRECT_SELF_NOT_ALLOWED);

@@ -1,5 +1,6 @@
-import { BellRing, CalendarClock, CheckCheck, ClipboardCheck, PauseCircle, UserCog } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AlertTriangle, BellRing, CalendarClock, CheckCheck, ClipboardCheck, PauseCircle, UserCog } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { EmptyState, PageHeader, Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
@@ -15,8 +16,25 @@ type OperationalAlert = {
   tone: 'warning' | 'berry' | 'neutral';
 };
 
+function relativeTime(value: string) {
+  const diffMs = Date.now() - new Date(value).getTime();
+  const minutes = Math.max(0, Math.round(diffMs / 60_000));
+  if (minutes < 1) return 'Vừa xong';
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.round(hours / 24);
+  return `${days} ngày trước`;
+}
+
+function statusFromBody(body: string) {
+  const match = body.match(/•\s*(\d{3})/);
+  return match ? Number(match[1]) : null;
+}
+
 export function NotificationsPage() {
-  const { coachChangeRequests, bookings, packages, assessments, scheduleStatus } = useAdminStore();
+  const navigate = useNavigate();
+  const { coachChangeRequests, bookings, packages, assessments, scheduleStatus, notifications, unreadNotificationCount, markNotificationRead } = useAdminStore();
   const candidates: OperationalAlert[] = [
     {
       id: 'coach-change',
@@ -80,15 +98,24 @@ export function NotificationsPage() {
     }] : []),
   ];
   const alerts = candidates.filter((item) => item.count > 0);
+  const errorNotifications = notifications.filter((item) =>
+    item.type === 'ERROR_LOG_CREATED' && item.targetType === 'ERROR_LOG' && item.targetId);
 
-  const total = alerts.reduce((sum, item) => sum + item.count, 0);
+  const openErrorLog = async (notificationId: string, errorLogId: string) => {
+    try {
+      await markNotificationRead(notificationId);
+    } catch (error) {
+      toast.error('Không thể đánh dấu thông báo đã đọc.');
+    }
+    navigate(`/error-logs?errorId=${encodeURIComponent(errorLogId)}`);
+  };
 
   return <div className="space-y-5">
     <PageHeader
       eyebrow="VẬN HÀNH CẦN XỬ LÝ"
       title="Trung tâm thông báo"
       description="Tổng hợp tự động từ dữ liệu Backend, không dùng thông báo mẫu."
-      actions={<StatusBadge tone={total ? 'berry' : 'neutral'}>{total} việc cần xử lý</StatusBadge>}
+      actions={<StatusBadge tone={unreadNotificationCount ? 'berry' : 'neutral'}>{unreadNotificationCount} thông báo chưa đọc</StatusBadge>}
     />
     <Surface className="overflow-hidden">
       <div className="flex items-center justify-between border-b px-5 py-4">
@@ -110,6 +137,40 @@ export function NotificationsPage() {
           <span className="text-[11px] font-extrabold text-brand-500">{item.label} →</span>
         </Link>)}
       </div> : <EmptyState title="Không có việc tồn đọng" description="Các luồng vận hành hiện đã được xử lý đầy đủ." />}
+    </Surface>
+    <Surface className="overflow-hidden">
+      <div className="flex items-center justify-between border-b px-5 py-4">
+        <div>
+          <h3 className="font-extrabold">Lỗi hệ thống</h3>
+          <p className="mt-1 text-[11px] text-[#8b7e83]">Thông báo được tạo tự động khi Backend ghi nhận ErrorLog.</p>
+        </div>
+        {errorNotifications.length ? <StatusBadge tone="berry">{errorNotifications.filter((item) => !item.readAt).length} chưa đọc</StatusBadge> : null}
+      </div>
+      {errorNotifications.length ? <div className="divide-y">
+        {errorNotifications.map((item) => {
+          const unread = !item.readAt;
+          const status = statusFromBody(item.body);
+          const critical = status !== null && status >= 500;
+          return <button
+            className={`group grid w-full gap-3 px-5 py-4 text-left transition hover:bg-brand-50/30 sm:grid-cols-[44px_1fr_auto] sm:items-center ${unread ? 'bg-[#fff8f9]' : ''}`}
+            key={item.id}
+            onClick={() => void openErrorLog(item.id, item.targetId!)}
+            type="button"
+          >
+            <span className={`grid size-11 place-items-center rounded-2xl transition group-hover:bg-white group-hover:shadow-sm ${critical ? 'bg-[#fff0ed] text-[#b13e33]' : 'bg-[#fff7e8] text-[#9a5a12]'}`}><AlertTriangle size={18} /></span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className={`text-[13px] ${unread ? 'text-[#2d2025]' : 'text-[#62565b]'}`}>{item.title}</strong>
+                <StatusBadge tone={critical ? 'berry' : 'warning'}>{status ?? 1}</StatusBadge>
+                {unread ? <span className="size-2 rounded-full bg-brand-500" /> : null}
+              </div>
+              <p className={`mt-1 truncate text-[11px] ${unread ? 'font-bold text-[#51454a]' : 'text-[#817479]'}`}>{item.body}</p>
+              <p className="mt-1 text-[10px] font-semibold text-[#9a8d92]">{relativeTime(item.createdAt)}</p>
+            </div>
+            <span className="text-[11px] font-extrabold text-brand-500">Xem chi tiết →</span>
+          </button>;
+        })}
+      </div> : <EmptyState title="Không có lỗi hệ thống" description="Chưa ghi nhận ErrorLog nào cần Admin xem xét." />}
     </Surface>
   </div>;
 }
