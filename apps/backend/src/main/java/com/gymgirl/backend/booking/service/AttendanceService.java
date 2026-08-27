@@ -14,6 +14,8 @@ import com.gymgirl.backend.coach.entity.Coach;
 import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
@@ -30,6 +32,8 @@ public class AttendanceService {
     private final ClassSessionRepository classSessionRepository;
     private final BookingRepository bookingRepository;
     private final CoachRepository coachRepository;
+    private final CustomerRepository customerRepository;
+    private final UserNotificationService notificationService;
     private final AccessControlService accessControlService;
     private final BookingMapper bookingMapper;
     private final AuditLogService auditLogService;
@@ -88,6 +92,22 @@ public class AttendanceService {
                 objectMapper.valueToTree(response),
                 null
         ));
+        customerRepository.findUserAccountIdByCustomerId(booking.getCustomerId())
+                .ifPresent(userAccountId -> notificationService.createIfAbsent(
+                        userAccountId,
+                        booking.getBranchId(),
+                        attendanceStatus == BookingStatus.CHECKED_IN
+                                ? "GYM_CHECK_IN"
+                                : "BOOKING_NO_SHOW",
+                        attendanceStatus == BookingStatus.CHECKED_IN
+                                ? "Check-in thành công"
+                                : "Bạn đã vắng mặt",
+                        attendanceStatus == BookingStatus.CHECKED_IN
+                                ? "Check-in thành công."
+                                : "Bạn được ghi nhận vắng mặt trong buổi tập.",
+                        "BOOKING",
+                        booking.getId().toString()
+                ));
         return response;
     }
 

@@ -533,6 +533,12 @@ export const backend = {
       { method: "POST" },
       session,
     ),
+  presenceOffline: (session: AuthSession) =>
+    request<BackendUserPresence>(
+      "/users/presence/offline",
+      { method: "POST" },
+      session,
+    ),
   userPresence: (userId: string, session: AuthSession) =>
     request<BackendUserPresence>(
       `/users/presence/${encodeURIComponent(userId)}`,

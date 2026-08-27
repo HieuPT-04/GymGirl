@@ -18,6 +18,8 @@ import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.dto.response.ClassClosureResponse;
 import com.gymgirl.backend.schedule.entity.ClassCloseRequest;
 import com.gymgirl.backend.schedule.entity.ClassSession;
@@ -43,6 +45,8 @@ public class ClassClosureService {
     private final FinalAssessmentRepository finalAssessmentRepository;
     private final CustomerPackageRepository customerPackageRepository;
     private final CoachRepository coachRepository;
+    private final CustomerRepository customerRepository;
+    private final UserNotificationService notificationService;
     private final AccessControlService accessControlService;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
@@ -221,6 +225,16 @@ public class ClassClosureService {
         }
         booking.complete(now);
         customerPackage.completeSession(now);
+        customerRepository.findUserAccountIdByCustomerId(booking.getCustomerId())
+                .ifPresent(userAccountId -> notificationService.createIfAbsent(
+                        userAccountId,
+                        booking.getBranchId(),
+                        "BOOKING_COMPLETED",
+                        "Buổi tập đã hoàn thành",
+                        "Buổi tập của bạn đã hoàn thành.",
+                        "BOOKING",
+                        booking.getId().toString()
+                ));
     }
 
     private ClassSession lockedSession(UUID classSessionId) {

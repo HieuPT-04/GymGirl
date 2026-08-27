@@ -24,6 +24,7 @@ import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
@@ -65,6 +66,7 @@ public class BookingService {
     private final BookingMapper bookingMapper;
     private final BookingProperties bookingProperties;
     private final AuditLogService auditLogService;
+    private final UserNotificationService notificationService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -135,6 +137,21 @@ public class BookingService {
                 objectMapper.valueToTree(response),
                 null
         ));
+        notifyCustomer(
+                customer,
+                booking.getBranchId(),
+                "BOOKING_CREATED",
+                "Lịch tập đã được tạo",
+                "Lịch tập của bạn đã được tạo.",
+                "BOOKING",
+                booking.getId().toString()
+        );
+        notifyAssignedCoachIfAny(
+                booking,
+                "BOOKING_CREATED",
+                "Có lịch tập mới",
+                "Khách hàng vừa đăng ký lịch tập."
+        );
         return response;
     }
 
@@ -171,6 +188,21 @@ public class BookingService {
                 objectMapper.valueToTree(response),
                 null
         ));
+        notifyCustomer(
+                customer,
+                booking.getBranchId(),
+                "BOOKING_CANCELLED",
+                "Đã hủy lịch tập",
+                "Bạn đã hủy lịch tập.",
+                "BOOKING",
+                booking.getId().toString()
+        );
+        notifyAssignedCoachIfAny(
+                booking,
+                "BOOKING_CANCELLED",
+                "Lịch tập đã bị hủy",
+                "Khách hàng đã hủy lịch tập."
+        );
         return response;
     }
 
@@ -296,6 +328,27 @@ public class BookingService {
                 objectMapper.valueToTree(response),
                 null
         ));
+        notifyCustomer(
+                customer,
+                replacement.getBranchId(),
+                "BOOKING_UPDATED",
+                "Lịch tập đã được thay đổi",
+                "Lịch tập của bạn đã được thay đổi.",
+                "BOOKING",
+                replacement.getId().toString()
+        );
+        notifyAssignedCoachIfAny(
+                original,
+                "BOOKING_CANCELLED",
+                "Lịch tập đã bị hủy",
+                "Khách hàng đã đổi sang lịch tập khác."
+        );
+        notifyAssignedCoachIfAny(
+                replacement,
+                "BOOKING_CREATED",
+                "Có lịch tập mới",
+                "Khách hàng vừa đăng ký lịch tập."
+        );
         return response;
     }
 
@@ -381,5 +434,48 @@ public class BookingService {
             }
         }
         throw new AppException(ErrorCode.BOOKING_SLOT_FULL);
+    }
+
+    private void notifyCustomer(
+            Customer customer,
+            UUID branchId,
+            String type,
+            String title,
+            String body,
+            String targetType,
+            String targetId
+    ) {
+        notificationService.createIfAbsent(
+                customer.getUserAccount().getId(),
+                branchId,
+                type,
+                title,
+                body,
+                targetType,
+                targetId
+        );
+    }
+
+    private void notifyAssignedCoachIfAny(
+            Booking booking,
+            String type,
+            String title,
+            String body
+    ) {
+        if (booking.getClassSessionId() == null) {
+            return;
+        }
+        classSessionRepository.findById(booking.getClassSessionId())
+                .filter(session -> session.getCoachId() != null)
+                .flatMap(session -> coachRepository.findById(session.getCoachId()))
+                .ifPresent(coach -> notificationService.createIfAbsent(
+                        coach.getUserAccount().getId(),
+                        booking.getBranchId(),
+                        type,
+                        title,
+                        body,
+                        "BOOKING",
+                        booking.getId().toString()
+                ));
     }
 }

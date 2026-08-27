@@ -24,6 +24,7 @@ import com.gymgirl.backend.membership.entity.CustomerPackage;
 import com.gymgirl.backend.membership.mapper.CustomerPackageMapper;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -56,6 +57,7 @@ public class CustomerPackageService {
     private final AccessControlService accessControlService;
     private final CustomerPackageMapper customerPackageMapper;
     private final AuditLogService auditLogService;
+    private final UserNotificationService notificationService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -123,6 +125,7 @@ public class CustomerPackageService {
         CustomerPackage saved = customerPackageRepository.save(customerPackage);
         CustomerPackageResponse response = customerPackageMapper.toResponse(saved);
         appendAudits(actorId, saved, response);
+        notifyPackagePurchased(customer, saved, response);
         return response;
     }
 
@@ -219,6 +222,22 @@ public class CustomerPackageService {
                 objectMapper.createObjectNode().put("status", targetStatus.name()),
                 reason.trim()
         ));
+        customerRepository.findUserAccountIdByCustomerId(customerPackage.getCustomerId())
+                .ifPresent(userAccountId -> notificationService.createIfAbsent(
+                        userAccountId,
+                        customerPackage.getBranchId(),
+                        targetStatus == CustomerPackageStatus.ACTIVE
+                                ? "PACKAGE_ACTIVATED"
+                                : "PACKAGE_UPDATED",
+                        targetStatus == CustomerPackageStatus.ACTIVE
+                                ? "Gói tập đã được kích hoạt"
+                                : "Gói tập đã được cập nhật",
+                        targetStatus == CustomerPackageStatus.ACTIVE
+                                ? "Gói tập của bạn đã được kích hoạt."
+                                : "Trạng thái gói tập của bạn đã được cập nhật.",
+                        "CUSTOMER_PACKAGE",
+                        customerPackageId.toString()
+                ));
         return response;
     }
 
@@ -296,6 +315,41 @@ public class CustomerPackageService {
                 paymentState,
                 null
         ));
+    }
+
+    private void notifyPackagePurchased(
+            Customer customer,
+            CustomerPackage customerPackage,
+            CustomerPackageResponse response
+    ) {
+        UUID userAccountId = customer.getUserAccount().getId();
+        notificationService.createIfAbsent(
+                userAccountId,
+                customerPackage.getBranchId(),
+                "PACKAGE_PURCHASED",
+                "Mua gói thành công",
+                "Bạn đã mua gói tập thành công.",
+                "CUSTOMER_PACKAGE",
+                customerPackage.getId().toString()
+        );
+        notificationService.createIfAbsent(
+                userAccountId,
+                customerPackage.getBranchId(),
+                "PAYMENT_SUCCESS",
+                "Thanh toán thành công",
+                "Thanh toán thành công.",
+                "PAYMENT",
+                response.payment().id().toString()
+        );
+        notificationService.createIfAbsent(
+                userAccountId,
+                customerPackage.getBranchId(),
+                "PACKAGE_ACTIVATED",
+                "Gói tập đã được kích hoạt",
+                "Gói tập của bạn đã được kích hoạt.",
+                "CUSTOMER_PACKAGE",
+                customerPackage.getId().toString()
+        );
     }
 
     private String fingerprint(
