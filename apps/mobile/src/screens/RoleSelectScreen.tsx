@@ -1,214 +1,222 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { BrandMark, FadeUp, PressScale } from '../components/Primitives';
-import { colors, fonts, radii, shadow } from '../theme';
+import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { fonts } from '../theme';
+
+const roleBackground = require('../../assets/images/role-select-background.png');
+
+const palette = {
+  rose: '#D94A70',
+  roseDeep: '#D83F68',
+  gold: '#D8B26E',
+  ink: '#202020',
+  muted: '#686264',
+  white: '#FFFFFF',
+};
+
+function CustomerIcon() {
+  return (
+    <Svg width={38} height={38} viewBox="0 0 38 38" accessibilityLabel="Khách hàng">
+      <Circle cx="19" cy="11" r="6.5" fill="none" stroke={palette.white} strokeWidth="2.4" />
+      <Path
+        d="M8 32c0-6.2 4.3-10.2 11-10.2S30 25.8 30 32"
+        fill="none"
+        stroke={palette.white}
+        strokeLinecap="round"
+        strokeWidth="2.4"
+      />
+    </Svg>
+  );
+}
+
+function CustomerCardBackground() {
+  return <View pointerEvents="none" style={styles.customerCardBackground} />;
+}
 
 export function RoleSelectScreen({ onSelect }: { onSelect: (role: 'customer' | 'pt') => void }) {
   return (
-    <View style={styles.screen}>
-      <FadeUp style={styles.hero}>
-        <View style={styles.heroGlowOne} />
-        <View style={styles.heroGlowTwo} />
-        <View style={styles.heroTop}><BrandMark inverted /><Text style={styles.heroTopText}>WOMEN GYM</Text></View>
-        <Text style={styles.kicker}>MOBILE EXPERIENCE</Text>
-        <Text style={styles.title}>Chọn cách bạn muốn vào Women Gym.</Text>
-        <Text style={styles.subtitle}>Quản lý hành trình tập luyện, lịch tập và kết quả cơ thể trên cùng một hệ thống.</Text>
-      </FadeUp>
+    <ImageBackground source={roleBackground} resizeMode="cover" style={styles.background} imageStyle={styles.backgroundImage}>
+      <View style={styles.screen}>
+        <View style={styles.options}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với vai trò Khách hàng"
+            onPress={() => onSelect('customer')}
+            style={({ pressed }) => [styles.optionCard, styles.customerCard, pressed && styles.cardPressed]}
+          >
+            <CustomerCardBackground />
+            <View style={[styles.optionMark, styles.customerMark]}>
+              <CustomerIcon />
+            </View>
+            <View style={styles.optionCopy}>
+              <Text numberOfLines={1} style={[styles.optionTitle, styles.customerTitle]}>Khách hàng</Text>
+              <Text style={styles.optionText}>Đặt lịch, theo dõi gói tập{`\n`}và xem thay đổi cơ thể.</Text>
+            </View>
+            <View style={styles.customerArrow}>
+              <Text style={styles.customerArrowText}>→</Text>
+            </View>
+          </Pressable>
 
-      <FadeUp delay={100} style={styles.options}>
-        <Text style={styles.optionsLabel}>CHỌN VAI TRÒ</Text>
-        <PressScale onPress={() => onSelect('customer')} style={[styles.optionCard, styles.customerCard]}>
-          <View style={[styles.optionMark, styles.customerMark]}>
-            <Text style={styles.optionMarkText}>K</Text>
-          </View>
-          <View style={styles.optionCopy}>
-            <Text style={[styles.optionTitle, styles.customerTitle]}>Khách hàng</Text>
-            <Text style={[styles.optionText, styles.customerText]}>Đặt lịch, theo dõi gói tập và xem thay đổi cơ thể.</Text>
-          </View>
-          <View style={styles.customerArrow}><Text style={styles.customerArrowText}>→</Text></View>
-        </PressScale>
-
-        <PressScale onPress={() => onSelect('pt')} style={[styles.optionCard, styles.ptCard]}>
-          <View style={[styles.optionMark, styles.ptMark]}>
-            <Text style={styles.optionMarkText}>PT</Text>
-          </View>
-          <View style={styles.optionCopy}>
-            <Text style={styles.optionTitle}>PT</Text>
-            <Text style={styles.optionText}>Quản lý ca tập, check-in khách và đo kết quả cuối gói.</Text>
-          </View>
-          <View style={styles.ptArrow}><Text style={styles.ptArrowText}>→</Text></View>
-        </PressScale>
-        <Text style={styles.caption}>Khách hàng và PT dùng ứng dụng này. Quản trị viên vận hành trên Admin Web; cả hai cùng dùng dữ liệu Backend.</Text>
-      </FadeUp>
-    </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tiếp tục với vai trò PT"
+            onPress={() => onSelect('pt')}
+            style={({ pressed }) => [styles.optionCard, styles.ptCard, pressed && styles.cardPressed]}
+          >
+            <View style={[styles.optionMark, styles.ptMark]}>
+              <Text style={styles.ptMarkText}>PT</Text>
+            </View>
+            <View style={styles.optionCopy}>
+              <Text numberOfLines={1} style={styles.optionTitle}>PT</Text>
+              <Text style={styles.optionText}>Quản lý ca tập, check-in khách{`\n`}và đo kết quả cuối gói.</Text>
+            </View>
+            <View style={styles.ptArrow}>
+              <Text style={styles.ptArrowText}>→</Text>
+            </View>
+          </Pressable>
+        </View>
+      </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  background: {
+    flex: 1,
+    backgroundColor: '#FFF9F5',
+  },
+  backgroundImage: {
+    width: '100%',
+    height: '100%',
+  },
   screen: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 22,
-  },
-  hero: {
-    minHeight: 246,
-    borderRadius: 28,
-    backgroundColor: colors.ink,
-    padding: 21,
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-  },
-  heroGlowOne: {
-    position: 'absolute',
-    width: 164,
-    height: 164,
-    borderRadius: 82,
-    backgroundColor: colors.berry,
-    opacity: 0.58,
-    top: -90,
-    right: -50,
-  },
-  heroGlowTwo: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.coral,
-    opacity: 0.36,
-    right: 26,
-    bottom: -54,
-  },
-  heroTop: {
-    position: 'absolute',
-    top: 19,
-    left: 19,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  heroTopText: {
-    color: colors.white,
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
-    letterSpacing: 1.4,
-  },
-  kicker: {
-    color: colors.coral,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 1.8,
-    marginBottom: 7,
-  },
-  title: {
-    color: colors.white,
-    fontFamily: fonts.semiBold,
-    fontSize: 27,
-    lineHeight: 32,
-    letterSpacing: -0.55,
-    maxWidth: 310,
-  },
-  subtitle: {
-    color: 'rgba(255,255,255,0.65)',
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 9,
   },
   options: {
-    gap: 12,
-    paddingTop: 22,
-  },
-  optionsLabel: {
-    color: colors.muted,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.3,
-    marginBottom: 2,
+    position: 'absolute',
+    top: '46.5%',
+    left: 24,
+    right: 24,
+    gap: 18,
   },
   optionCard: {
-    minHeight: 92,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
+    width: '100%',
+    height: 140,
+    paddingHorizontal: 14,
+    paddingVertical: 18,
+    borderRadius: 26,
     borderWidth: 1,
-    borderColor: colors.line,
-    padding: 15,
     flexDirection: 'row',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  cardPressed: {
+    opacity: 0.86,
   },
   customerCard: {
-    backgroundColor: colors.berry,
-    borderColor: colors.berry,
-    ...shadow,
+    backgroundColor: '#F9DCE3',
+    borderColor: 'rgba(217,74,112,0.13)',
+    shadowColor: '#C85A78',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.11,
+    shadowRadius: 18,
+    elevation: 3,
+  },
+  customerCardBackground: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
+    borderRadius: 25,
+    backgroundColor: '#F9DCE3',
   },
   ptCard: {
-    backgroundColor: colors.surface,
+    borderColor: 'rgba(216,178,110,0.38)',
+    backgroundColor: '#FFFCF9',
+    shadowColor: '#9A7650',
+    shadowOffset: { width: 0, height: 7 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 2,
   },
   optionMark: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  customerMark: { backgroundColor: 'rgba(255,255,255,0.18)' },
+  customerMark: {
+    backgroundColor: 'rgba(217,74,112,0.18)',
+  },
   ptMark: {
-    backgroundColor: colors.coralSoft,
+    backgroundColor: '#FBF1E8',
   },
-  optionMarkText: {
-    color: colors.berry,
+  ptMarkText: {
+    color: palette.rose,
     fontFamily: fonts.bold,
-    fontSize: 16,
+    fontSize: 19,
+    letterSpacing: -0.4,
   },
   optionCopy: {
+    minWidth: 0,
     flex: 1,
-    paddingHorizontal: 13,
+    paddingHorizontal: 8,
   },
   optionTitle: {
-    color: colors.ink,
-    fontFamily: fonts.semiBold,
-    fontSize: 18,
+    color: palette.ink,
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.35,
   },
-  customerTitle: { color: colors.white },
+  customerTitle: {
+    color: palette.roseDeep,
+  },
   optionText: {
-    color: colors.muted,
+    marginTop: 7,
+    color: palette.muted,
     fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 4,
+    fontSize: 11.5,
+    lineHeight: 18,
   },
-  customerText: { color: 'rgba(255,255,255,0.72)' },
   customerArrow: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
-    backgroundColor: colors.white,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+    backgroundColor: palette.white,
+    shadowColor: '#B65B73',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.09,
+    shadowRadius: 9,
+    elevation: 2,
   },
   customerArrowText: {
-    color: colors.berry,
+    marginTop: -2,
+    color: palette.rose,
     fontFamily: fonts.medium,
-    fontSize: 17,
+    fontSize: 25,
   },
   ptArrow: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
-    backgroundColor: colors.surfaceWarm,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: palette.gold,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+    backgroundColor: 'rgba(255,255,255,0.72)',
   },
   ptArrowText: {
-    color: colors.ink,
+    marginTop: -2,
+    color: palette.gold,
     fontFamily: fonts.medium,
-    fontSize: 17,
-  },
-  caption: {
-    color: colors.muted,
-    fontFamily: fonts.regular,
-    fontSize: 10,
-    lineHeight: 15,
-    textAlign: 'center',
-    marginTop: 8,
+    fontSize: 25,
   },
 });

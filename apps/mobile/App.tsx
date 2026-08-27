@@ -1240,8 +1240,13 @@ function AppContent() {
     );
   };
 
+  const isEntryFlowVisible = role === null && !checkingSavedRole;
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      edges={isEntryFlowVisible ? [] : undefined}
+      style={[styles.safeArea, isEntryFlowVisible && styles.entryFlowSafeArea]}
+    >
       <StatusBar style="dark" />
       <TopToast
         visible={toastVisible}
@@ -1724,6 +1729,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.canvas,
     paddingTop: Platform.OS === "android" ? NativeStatusBar.currentHeight : 0,
+  },
+  entryFlowSafeArea: {
+    paddingTop: 0,
+    backgroundColor: "#FFF9F5",
   },
   appFrame: {
     flex: 1,
