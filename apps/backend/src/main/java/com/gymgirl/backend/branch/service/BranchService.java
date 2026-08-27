@@ -6,10 +6,13 @@ import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.branch.dto.request.CreateBranchRequest;
+import com.gymgirl.backend.branch.dto.request.UpdateBranchOperationSettingsRequest;
 import com.gymgirl.backend.branch.dto.response.BranchOperationSettingsResponse;
 import com.gymgirl.backend.branch.dto.response.BranchResponse;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
 import com.gymgirl.backend.branch.entity.GymBranch;
 import com.gymgirl.backend.branch.mapper.BranchMapper;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.branch.repository.GymBranchRepository;
 import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.exception.AppException;
@@ -34,6 +37,7 @@ public class BranchService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final BookingProperties bookingProperties;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
 
     @Transactional
     public BranchResponse create(UUID actorId, CreateBranchRequest request) {
@@ -81,6 +85,8 @@ public class BranchService {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
         GymBranch branch = gymBranchRepository.findById(branchId)
                 .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
         return new BranchOperationSettingsResponse(
                 branch.getId(),
                 branch.getName(),
@@ -89,8 +95,36 @@ public class BranchService {
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd(),
                 bookingProperties.lockMinutes(),
-                false
+                false,
+                operationSettings.getPublishDayOffset(),
+                operationSettings.getPublishStartTime(),
+                operationSettings.getPublishEndTime()
         );
+    }
+
+    @Transactional
+    public BranchOperationSettingsResponse updateOperationSettings(
+            UUID actorId,
+            UUID branchId,
+            UpdateBranchOperationSettingsRequest request
+    ) {
+        accessControlService.requireAdminBranchAccess(actorId, branchId);
+        if (!request.publishStartTime().isBefore(request.publishEndTime())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        if (!gymBranchRepository.existsById(branchId)) {
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.updatePublishWindow(
+                request.publishDayOffset(),
+                request.publishStartTime(),
+                request.publishEndTime(),
+                clock.instant()
+        );
+        operationSettingsRepository.save(operationSettings);
+        return operationSettings(actorId, branchId);
     }
 
     private String normalizeOptional(String value) {

@@ -1,6 +1,7 @@
 package com.gymgirl.backend.branch.controller;
 
 import com.gymgirl.backend.branch.dto.request.CreateBranchRequest;
+import com.gymgirl.backend.branch.dto.request.UpdateBranchOperationSettingsRequest;
 import com.gymgirl.backend.branch.dto.response.BranchOperationSettingsResponse;
 import com.gymgirl.backend.branch.dto.response.BranchResponse;
 import com.gymgirl.backend.branch.service.BranchService;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -53,6 +55,17 @@ public class BranchAdminController {
     ) {
         return ApiResponse.success(
                 branchService.operationSettings(actorId(jwt), branchId)
+        );
+    }
+
+    @PutMapping("/{branchId}/operation-settings")
+    public ApiResponse<BranchOperationSettingsResponse> updateOperationSettings(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID branchId,
+            @Valid @RequestBody UpdateBranchOperationSettingsRequest request
+    ) {
+        return ApiResponse.success(
+                branchService.updateOperationSettings(actorId(jwt), branchId, request)
         );
     }
 

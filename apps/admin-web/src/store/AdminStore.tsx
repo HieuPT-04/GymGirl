@@ -57,6 +57,7 @@ type AdminStoreValue = {
   rejectAssessment: (id: string, reason: string) => Promise<boolean>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
+  updateOperationSettings: (input: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) => Promise<boolean>;
 };
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
@@ -69,6 +70,9 @@ const defaultSettings: GymSettings = {
   lateBookingMinutes: 0,
   cancellationHours: 0,
   noShowDeductsSession: true,
+  publishDayOffset: -1,
+  publishStartTime: '18:00',
+  publishEndTime: '22:00',
 };
 const activeBooking = (booking: Booking) => !['CANCELLED', 'NO_SHOW'].includes(booking.status);
 const packageTypeFromApi = (code: string): PackageType => code === 'GROUP_1_TO_5' ? 'GROUP_1_5' : code === 'SMALL_GROUP_1_TO_2' ? 'SEMI_PRIVATE_1_2' : 'PRIVATE_1_1';
@@ -261,6 +265,9 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           lateBookingMinutes: remoteSettings.bookingLockMinutes,
           cancellationHours: remoteSettings.bookingLockMinutes / 60,
           noShowDeductsSession: remoteSettings.noShowDeductsSession,
+          publishDayOffset: remoteSettings.publishDayOffset ?? -1,
+          publishStartTime: remoteSettings.publishStartTime?.slice(0, 5) ?? '18:00',
+          publishEndTime: remoteSettings.publishEndTime?.slice(0, 5) ?? '22:00',
         });
         setAuditLogs(remoteAuditLogs.map(auditLogFromApi));
         setNotifications(remoteNotifications);
@@ -302,6 +309,26 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const markNotificationRead = async (id: string) => {
     const updated = await backend.markNotificationRead(id);
     setNotifications((items) => items.map((item) => item.id === id ? updated : item));
+  };
+  const updateOperationSettings = async (input: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) => {
+    if (!activeBranchId) {
+      toast.error('Chưa tìm thấy chi nhánh đang vận hành');
+      return false;
+    }
+    try {
+      const updated = await backend.updateOperationSettings(activeBranchId, input);
+      setSettings((current) => ({
+        ...current,
+        publishDayOffset: updated.publishDayOffset ?? input.publishDayOffset,
+        publishStartTime: updated.publishStartTime?.slice(0, 5) ?? input.publishStartTime,
+        publishEndTime: updated.publishEndTime?.slice(0, 5) ?? input.publishEndTime,
+      }));
+      toast.success('Đã cập nhật khung giờ công bố lịch');
+      return true;
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+      return false;
+    }
   };
   const log = (_action: string, _target: string, _detail: string) => {
     void refreshAuditLogs().catch(() => undefined);
@@ -824,7 +851,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unreadNotificationCount = notifications.filter((item) => !item.readAt).length;
-  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
+  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead, updateOperationSettings }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#faf7f5] p-5">

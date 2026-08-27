@@ -52,6 +52,9 @@ export type GymSettings = {
   lateBookingMinutes: number;
   cancellationHours: number;
   noShowDeductsSession: boolean;
+  publishDayOffset: number;
+  publishStartTime: string;
+  publishEndTime: string;
 };
 
 export const packageMeta: Record<PackageType, { name: string; shortName: string; capacity: number; listPrice: number }> = {

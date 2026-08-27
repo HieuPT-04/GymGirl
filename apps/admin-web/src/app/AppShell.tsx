@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, HeartHandshake, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SearchInput } from '../components/ui/FormField';
@@ -18,11 +18,12 @@ const groups = [
   { label: 'TỔNG QUAN', items: [{ to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard }] },
   { label: 'KHÁCH & GÓI', items: [{ to: '/customers', label: 'Khách hàng & PT', icon: Users }, { to: '/packages', label: 'Gói tập', icon: Package }, { to: '/payments', label: 'Thanh toán', icon: CreditCard }, { to: '/assessments', label: 'Đánh giá cuối gói', icon: ClipboardCheck }] },
   { label: 'LỊCH & ĐIỀU PHỐI', items: [{ to: '/pt-schedules', label: 'Lịch PT đăng ký', icon: CalendarCheck2 }, { to: '/demand', label: 'Nhu cầu tuần sau', icon: BarChart3 }, { to: '/assignments', label: 'Xếp lịch PT', icon: Sparkles }, { to: '/schedule', label: 'Lịch và booking', icon: CalendarRange }] },
+  { label: 'CRM', items: [{ to: '/crm/retention', label: 'Giữ chân khách hàng', icon: HeartHandshake }] },
   { label: 'VẬN HÀNH', items: [{ to: '/reports', label: 'Báo cáo', icon: BarChart3 }, { to: '/notifications', label: 'Thông báo', icon: Bell }, { to: '/chat', label: 'Chat', icon: MessageCircle }, { to: '/settings', label: 'Cấu hình', icon: Settings }, { to: '/audit', label: 'Nhật ký hệ thống', icon: FileClock }, { to: '/error-logs', label: 'Nhật ký lỗi', icon: AlertTriangle }] },
 ];
 
 const titles: Record<string, string> = {
-  '/dashboard': 'Tổng quan vận hành', '/customers': 'Khách hàng & PT', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Khách hàng & PT', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
+  '/dashboard': 'Tổng quan vận hành', '/customers': 'Khách hàng & PT', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Khách hàng & PT', '/crm/retention': 'CRM · Giữ chân khách hàng', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
 };
 
 function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => void; onLogout: () => Promise<void>; chatUnreadCount: number }) {

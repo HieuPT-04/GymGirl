@@ -220,6 +220,70 @@ export type BackendPerformanceLogParams = {
   severity?: string;
   search?: string;
 };
+export type RetentionRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type RetentionCaseStatus = 'OPEN' | 'IN_PROGRESS' | 'RENEWED' | 'CHURNED' | 'CLOSED';
+export type RetentionRiskType = 'INACTIVE' | 'LOW_SESSION' | 'EXPIRING_SOON' | 'LOW_RATING' | 'FREQUENT_CANCELLATION' | 'NO_SHOW' | 'EXPIRED_NOT_RENEWED';
+export type FollowUpType = 'CALL' | 'IN_PERSON' | 'ZALO' | 'OTHER';
+export type FollowUpResult = 'CONTACTED' | 'CALL_BACK' | 'INTERESTED' | 'RENEWED' | 'NOT_INTERESTED' | 'NO_RESPONSE';
+export type BackendRetentionRisk = {
+  id: string;
+  type: RetentionRiskType;
+  score: number;
+  label: string;
+  detectedAt: string;
+  metadata?: string | null;
+};
+export type BackendCustomerFollowUp = {
+  id: string;
+  retentionCaseId: string;
+  customerId: string;
+  staffId: string;
+  staffName: string;
+  type: FollowUpType;
+  result: FollowUpResult;
+  note?: string | null;
+  nextFollowUpAt?: string | null;
+  createdAt: string;
+};
+export type BackendRetentionCase = {
+  id: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  phone: string;
+  customerPackageId: string;
+  packageName: string;
+  packageStatus: string;
+  totalSessions: number;
+  completedSessions: number;
+  remainingSessions: number;
+  checkInsLast30Days?: number | null;
+  cancelledBookingsLast30Days?: number | null;
+  noShowBookingsLast30Days?: number | null;
+  lastCheckInAt?: string | null;
+  expiresAt?: string | null;
+  coachId?: string | null;
+  coachName?: string | null;
+  riskScore: number;
+  riskLevel: RetentionRiskLevel;
+  status: RetentionCaseStatus;
+  primaryRiskReason?: RetentionRiskType | null;
+  followUpStatus: string;
+  openedAt: string;
+  updatedAt: string;
+  risks: BackendRetentionRisk[];
+  followUps: BackendCustomerFollowUp[];
+};
+export type BackendRetentionDashboard = {
+  kpis: {
+    retentionRate: number;
+    atRiskCustomers: number;
+    expiringSoon: number;
+    renewedThisMonth: number;
+    churned: number;
+  };
+  cases: BackendRetentionCase[];
+};
 
 export type BackendPackagePlan = {
   id: string;
@@ -309,6 +373,9 @@ export type BackendOperationSettings = {
   openingEnd: string;
   bookingLockMinutes: number;
   noShowDeductsSession: boolean;
+  publishDayOffset: number;
+  publishStartTime: string;
+  publishEndTime: string;
 };
 export type BackendCustomer = {
   id: string;
@@ -487,6 +554,10 @@ export const backend = {
     unwrap<BackendOperationSettings>(
       api.get(`/admin/branches/${branchId}/operation-settings`),
     ),
+  updateOperationSettings: (branchId: string, payload: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) =>
+    unwrap<BackendOperationSettings>(
+      api.put(`/admin/branches/${branchId}/operation-settings`, payload),
+    ),
   customers: (branchId: string, query = '', page = 0, size = 100) =>
     unwrap<BackendPage<BackendCustomer>>(
       api.get('/customers', {
@@ -579,5 +650,23 @@ export const backend = {
         decision,
         reason,
       }),
+    ),
+  retentionDashboard: (branchId: string) =>
+    unwrap<BackendRetentionDashboard>(
+      api.get('/admin/crm/retention', { params: { branchId } }),
+    ),
+  retentionCase: (caseId: string) =>
+    unwrap<BackendRetentionCase>(api.get(`/admin/crm/retention/${caseId}`)),
+  createRetentionFollowUp: (
+    caseId: string,
+    payload: {
+      type: FollowUpType;
+      result: FollowUpResult;
+      note?: string;
+      nextFollowUpAt?: string | null;
+    },
+  ) =>
+    unwrap<BackendCustomerFollowUp>(
+      api.post(`/admin/crm/retention/${caseId}/follow-ups`, payload),
     ),
 };

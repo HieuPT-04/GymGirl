@@ -99,7 +99,7 @@ public enum ErrorCode {
     CLASS_SESSION_OUTSIDE_WEEK("Ca tập phải nằm trong tuần được xếp lịch", HttpStatus.BAD_REQUEST),
     COACH_SLOT_UNAVAILABLE("PT không rảnh trong ca này", HttpStatus.CONFLICT),
     COACH_SCHEDULE_CONFLICT("PT đã được xếp vào lớp trùng giờ", HttpStatus.CONFLICT),
-    SCHEDULE_PUBLISH_WINDOW_CLOSED("Chỉ được publish từ 18:00 đến 22:00 Chủ nhật", HttpStatus.CONFLICT),
+    SCHEDULE_PUBLISH_WINDOW_CLOSED("Ngoài khung giờ công bố lịch đã cấu hình", HttpStatus.CONFLICT),
     CLASS_SESSION_NOT_CREATED("Chưa mở lớp", HttpStatus.CONFLICT),
     CLASS_SESSION_COACH_REQUIRED("Mọi lớp phải có PT trước khi publish", HttpStatus.CONFLICT),
     CLASS_SESSION_COACH_UNAVAILABLE("Lịch PT bị trùng hoặc PT không còn khả dụng", HttpStatus.CONFLICT),

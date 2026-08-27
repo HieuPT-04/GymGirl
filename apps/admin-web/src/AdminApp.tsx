@@ -15,6 +15,7 @@ const WeeklyDemandPage = lazy(() => import('./pages/WeeklyDemandPage').then((mod
 const PtAssignmentPage = lazy(() => import('./pages/PtAssignmentPage').then((module) => ({ default: module.PtAssignmentPage })));
 const ScheduleBookingsPage = lazy(() => import('./pages/ScheduleBookingsPage').then((module) => ({ default: module.ScheduleBookingsPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const RetentionPage = lazy(() => import('./pages/RetentionPage').then((module) => ({ default: module.RetentionPage })));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
 const AdminChatPage = lazy(() => import('./pages/AdminChatPage').then((module) => ({ default: module.AdminChatPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
@@ -71,6 +72,7 @@ export default function AdminApp() {
     <Route path="/assignments" element={<PtAssignmentPage />} />
     <Route path="/schedule" element={<ScheduleBookingsPage />} />
     <Route path="/coaches" element={<LegacyCoachesRedirect />} />
+    <Route path="/crm/retention" element={<RetentionPage />} />
     <Route path="/reports" element={<ReportsPage />} />
     <Route path="/notifications" element={<NotificationsPage />} />
     <Route path="/chat" element={<AdminChatPage />} />

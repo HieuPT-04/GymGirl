@@ -11,6 +11,9 @@ public record BranchOperationSettingsResponse(
         LocalTime openingStart,
         LocalTime openingEnd,
         int bookingLockMinutes,
-        boolean noShowDeductsSession
+        boolean noShowDeductsSession,
+        int publishDayOffset,
+        LocalTime publishStartTime,
+        LocalTime publishEndTime
 ) {
 }

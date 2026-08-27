@@ -1,15 +1,15 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { Building2, Clock3, LogOut, ServerCog, ShieldCheck, UserCog, X } from 'lucide-react';
+import { Building2, CalendarClock, Clock3, LogOut, ServerCog, ShieldCheck, UserCog, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/Button';
-import { Field, Input } from '../components/ui/FormField';
+import { Field, Input, Select } from '../components/ui/FormField';
 import { PageHeader, Surface } from '../components/ui/PageHeader';
 import { apiErrorMessage, backend, saveSession } from '../services/api';
 import { useAdminStore } from '../store/AdminStore';
 
 export function SettingsPage() {
-  const { settings } = useAdminStore();
+  const { settings, updateOperationSettings } = useAdminStore();
   const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string; status: string }>>([]);
   const [branchOpen, setBranchOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -19,9 +19,22 @@ export function SettingsPage() {
   const [adminBranchIds, setAdminBranchIds] = useState<string[]>([]);
   const [permissions, setPermissions] = useState<Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'>>(['VIEW_ALL_BRANCHES']);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [publishForm, setPublishForm] = useState({
+    publishDayOffset: settings.publishDayOffset,
+    publishStartTime: settings.publishStartTime,
+    publishEndTime: settings.publishEndTime,
+  });
+  const [savingPublishWindow, setSavingPublishWindow] = useState(false);
   useEffect(() => {
     void backend.branches().then(setBranches).catch(() => setBranches([]));
   }, []);
+  useEffect(() => {
+    setPublishForm({
+      publishDayOffset: settings.publishDayOffset,
+      publishStartTime: settings.publishStartTime,
+      publishEndTime: settings.publishEndTime,
+    });
+  }, [settings.publishDayOffset, settings.publishStartTime, settings.publishEndTime]);
   const createBranch = async () => {
     if (!branchForm.code.trim() || !branchForm.name.trim()) return;
     setBusy(true);
@@ -70,16 +83,47 @@ export function SettingsPage() {
       setLoggingOutAll(false);
     }
   };
+  const savePublishWindow = async () => {
+    if (publishForm.publishStartTime >= publishForm.publishEndTime) {
+      toast.error('Giờ bắt đầu phải trước giờ kết thúc');
+      return;
+    }
+    setSavingPublishWindow(true);
+    try {
+      await updateOperationSettings(publishForm);
+    } finally {
+      setSavingPublishWindow(false);
+    }
+  };
+  const publishDayLabel = (offset: number) => offset === -1 ? 'Chủ nhật trước tuần tập' : offset === 0 ? 'Thứ Hai tuần tập' : `${Math.abs(offset)} ngày trước tuần tập`;
   const items = [
     { label: 'Giờ hoạt động', value: `${String(settings.openHour).padStart(2, '0')}:00–${String(settings.closeHour).padStart(2, '0')}:00`, icon: Clock3 },
     { label: 'Khóa đặt / hủy trước ca', value: `${settings.lateBookingMinutes} phút`, icon: ShieldCheck },
     { label: 'Khách không đến', value: settings.noShowDeductsSession ? 'Trừ một buổi' : 'Không tự trừ buổi', icon: ServerCog },
+    { label: 'Khung giờ công bố lịch', value: `${settings.publishStartTime}–${settings.publishEndTime}`, icon: CalendarClock },
   ];
   return <div className="space-y-6"><PageHeader eyebrow="CẤU HÌNH HỆ THỐNG" title="Cấu hình đang áp dụng" description="Dữ liệu được đọc trực tiếp từ Backend; không còn lưu cấu hình giả trong trình duyệt." />
     <div className="grid gap-4 xl:grid-cols-[1.1fr_1.9fr]">
       <Surface className="p-6"><p className="text-[10px] font-extrabold tracking-[.15em] text-brand-500">CHI NHÁNH</p><h3 className="mt-2 text-xl font-extrabold">{settings.gymName}</h3><p className="mt-3 text-sm text-[#75696e]">{settings.address || 'Chưa cập nhật địa chỉ'}</p><p className="mt-1 text-sm font-semibold">{settings.phone || 'Chưa cập nhật số điện thoại'}</p></Surface>
-      <Surface className="grid gap-3 p-4 sm:grid-cols-3">{items.map(({ label, value, icon: Icon }) => <article className="rounded-2xl bg-[#faf7f5] p-5" key={label}><span className="grid size-10 place-items-center rounded-xl bg-white text-brand-500 shadow-sm"><Icon size={18} /></span><p className="mt-5 text-[11px] font-bold text-[#8a7d82]">{label}</p><strong className="mt-1 block text-lg">{value}</strong></article>)}</Surface>
+      <Surface className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">{items.map(({ label, value, icon: Icon }) => <article className="rounded-2xl bg-[#faf7f5] p-5" key={label}><span className="grid size-10 place-items-center rounded-xl bg-white text-brand-500 shadow-sm"><Icon size={18} /></span><p className="mt-5 text-[11px] font-bold text-[#8a7d82]">{label}</p><strong className="mt-1 block text-lg">{value}</strong></article>)}</Surface>
     </div>
+    <Surface className="overflow-hidden">
+      <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỊCH TUẦN</p><h3 className="mt-1 font-extrabold">Khung giờ công bố lịch</h3><p className="mt-1 text-xs text-[#897c81]">Admin chỉ được bấm công bố trong khoảng thời gian này. Mặc định là 18:00–22:00 Chủ nhật.</p></div>
+      <div className="grid gap-4 p-5 md:grid-cols-[1fr_160px_160px_auto] md:items-end">
+        <Field label="Ngày được công bố">
+          <Select value={String(publishForm.publishDayOffset)} onChange={(event) => setPublishForm((form) => ({ ...form, publishDayOffset: Number(event.target.value) }))}>
+            <option value="-1">Chủ nhật trước tuần tập</option>
+            <option value="-2">Thứ Bảy trước tuần tập</option>
+            <option value="-3">Thứ Sáu trước tuần tập</option>
+            <option value="0">Thứ Hai tuần tập</option>
+          </Select>
+        </Field>
+        <Field label="Từ giờ"><Input type="time" value={publishForm.publishStartTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishStartTime: event.target.value }))} /></Field>
+        <Field label="Đến giờ"><Input type="time" value={publishForm.publishEndTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishEndTime: event.target.value }))} /></Field>
+        <Button disabled={savingPublishWindow} onClick={() => void savePublishWindow()}>{savingPublishWindow ? 'Đang lưu...' : 'Lưu cấu hình'}</Button>
+      </div>
+      <p className="border-t bg-[#faf7f5] px-5 py-3 text-[11px] font-semibold text-[#7c6f74]">Đang áp dụng: {publishDayLabel(settings.publishDayOffset)} · {settings.publishStartTime}–{settings.publishEndTime}</p>
+    </Surface>
     <Surface className="overflow-hidden">
       <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">QUẢN TRỊ HỆ THỐNG</p><h3 className="mt-1 font-extrabold">Chi nhánh và quyền truy cập</h3><p className="mt-1 text-xs text-[#897c81]">Backend kiểm tra quyền trước khi tạo; Admin vận hành thông thường không thể tự nâng quyền.</p></div>
       <div className="grid gap-px bg-[#eadfda] md:grid-cols-2">
@@ -88,7 +132,7 @@ export function SettingsPage() {
       </div>
     </Surface>
     <Surface className="flex flex-col gap-4 border border-[#efd8e1] p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">BẢO MẬT PHIÊN</p><strong className="mt-1 block">Đăng xuất khỏi tất cả thiết bị</strong><p className="mt-1 text-xs text-[#897c81]">Thu hồi mọi refresh token của tài khoản khi nghi ngờ lộ phiên đăng nhập.</p></div><Button variant="secondary" disabled={loggingOutAll} onClick={() => void logoutAllDevices()}><LogOut size={16} /> {loggingOutAll ? 'Đang thu hồi…' : 'Đăng xuất mọi thiết bị'}</Button></Surface>
-    <Surface className="border border-[#efd8e1] bg-brand-50/50 p-5 text-sm text-[#6f5e65]"><strong className="text-brand-600">Nguồn cấu hình: Spring Boot</strong><p className="mt-1">Muốn thay đổi chính sách vận hành, cập nhật biến môi trường Backend rồi khởi động lại server. Cách này tránh Admin hiển thị một giá trị nhưng nghiệp vụ Backend chạy giá trị khác.</p></Surface>
+    <Surface className="border border-[#efd8e1] bg-brand-50/50 p-5 text-sm text-[#6f5e65]"><strong className="text-brand-600">Nguồn cấu hình: Backend</strong><p className="mt-1">Các cấu hình nghiệp vụ quan trọng được lưu và kiểm tra bởi Backend để UI và rule vận hành luôn đồng bộ.</p></Surface>
 
     <Dialog.Root open={branchOpen} onOpenChange={setBranchOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Tạo chi nhánh</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Mã chi nhánh chỉ gồm chữ, số, gạch ngang hoặc gạch dưới.</Dialog.Description><div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label="Mã chi nhánh"><Input value={branchForm.code} onChange={(event) => setBranchForm((form) => ({ ...form, code: event.target.value }))} placeholder="Q1" /></Field><Field label="Tên chi nhánh"><Input value={branchForm.name} onChange={(event) => setBranchForm((form) => ({ ...form, name: event.target.value }))} placeholder="HP Fitness Quận 1" /></Field><div className="sm:col-span-2"><Field label="Địa chỉ"><Input value={branchForm.address} onChange={(event) => setBranchForm((form) => ({ ...form, address: event.target.value }))} /></Field></div><div className="sm:col-span-2"><Field label="Số điện thoại"><Input inputMode="tel" value={branchForm.phone} onChange={(event) => setBranchForm((form) => ({ ...form, phone: event.target.value }))} /></Field></div></div><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || !branchForm.code.trim() || !branchForm.name.trim()} onClick={() => void createBranch()}>{busy ? 'Đang tạo…' : 'Tạo chi nhánh'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
 

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.booking.entity.Booking;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingDemandRow;
@@ -26,6 +28,7 @@ import com.gymgirl.backend.schedule.repository.SchedulePublishRequestRepository;
 import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -53,6 +56,7 @@ public class SchedulePublicationService {
     private final ScheduleWeekLifecycle lifecycle;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
 
     @Transactional
     public PublishScheduleResponse publish(
@@ -79,7 +83,7 @@ public class SchedulePublicationService {
                 now
         );
         if (week.getStatus() != ScheduleWeekStatus.SCHEDULING
-                || !lifecycle.isPublishWindow(week.getWeekStart(), now)) {
+                || !isPublishWindow(week, now)) {
             throw new AppException(ErrorCode.SCHEDULE_PUBLISH_WINDOW_CLOSED);
         }
 
@@ -112,6 +116,15 @@ public class SchedulePublicationService {
                 null
         ));
         return response;
+    }
+
+    private boolean isPublishWindow(ScheduleWeek week, Instant now) {
+        BranchOperationSettings settings = operationSettingsRepository.findById(week.getBranchId())
+                .orElseGet(() -> new BranchOperationSettings(week.getBranchId()));
+        LocalDate publishDate = week.getWeekStart().plusDays(settings.getPublishDayOffset());
+        Instant opensAt = lifecycle.at(publishDate, settings.getPublishStartTime());
+        Instant closesAt = lifecycle.at(publishDate, settings.getPublishEndTime());
+        return !now.isBefore(opensAt) && now.isBefore(closesAt);
     }
 
     private void notifyAssignedCustomers(ScheduleWeek week) {
