@@ -61,7 +61,7 @@ type AdminStoreValue = {
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
 const defaultSettings: GymSettings = {
-  gymName: 'Women Gym',
+  gymName: 'HP Fitness',
   phone: '',
   address: '',
   openHour: 5,
@@ -831,7 +831,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         <section className="w-full max-w-md rounded-3xl border border-[#eadfd9] bg-white p-8 text-center shadow-[0_20px_60px_rgba(53,34,42,.08)]">
           <span className="mx-auto block size-9 animate-spin rounded-full border-4 border-brand-100 border-t-brand-500" />
           <h1 className="mt-5 text-xl font-extrabold text-[#251c20]">Đang đồng bộ dữ liệu vận hành</h1>
-          <p className="mt-2 text-sm leading-6 text-[#81757a]">Women Gym đang tải dữ liệu thật từ Backend.</p>
+          <p className="mt-2 text-sm leading-6 text-[#81757a]">HP Fitness đang tải dữ liệu thật từ Backend.</p>
         </section>
       </main>
     );

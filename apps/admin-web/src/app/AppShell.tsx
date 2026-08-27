@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, UserCog, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SearchInput } from '../components/ui/FormField';
@@ -15,13 +15,13 @@ const ADMIN_CHAT_UNREAD_EVENT = 'women-gym-admin-chat-unread-count';
 
 const groups = [
   { label: 'TỔNG QUAN', items: [{ to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard }] },
-  { label: 'KHÁCH & GÓI', items: [{ to: '/customers', label: 'Khách hàng', icon: Users }, { to: '/packages', label: 'Gói tập', icon: Package }, { to: '/payments', label: 'Thanh toán', icon: CreditCard }, { to: '/assessments', label: 'Đánh giá cuối gói', icon: ClipboardCheck }] },
+  { label: 'KHÁCH & GÓI', items: [{ to: '/customers', label: 'Khách hàng & PT', icon: Users }, { to: '/packages', label: 'Gói tập', icon: Package }, { to: '/payments', label: 'Thanh toán', icon: CreditCard }, { to: '/assessments', label: 'Đánh giá cuối gói', icon: ClipboardCheck }] },
   { label: 'LỊCH & ĐIỀU PHỐI', items: [{ to: '/pt-schedules', label: 'Lịch PT đăng ký', icon: CalendarCheck2 }, { to: '/demand', label: 'Nhu cầu tuần sau', icon: BarChart3 }, { to: '/assignments', label: 'Xếp lịch PT', icon: Sparkles }, { to: '/schedule', label: 'Lịch và booking', icon: CalendarRange }] },
-  { label: 'VẬN HÀNH', items: [{ to: '/coaches', label: 'PT', icon: UserCog }, { to: '/reports', label: 'Báo cáo', icon: BarChart3 }, { to: '/notifications', label: 'Thông báo', icon: Bell }, { to: '/chat', label: 'Chat', icon: MessageCircle }, { to: '/settings', label: 'Cấu hình', icon: Settings }, { to: '/audit', label: 'Nhật ký hệ thống', icon: FileClock }, { to: '/error-logs', label: 'Nhật ký lỗi', icon: AlertTriangle }] },
+  { label: 'VẬN HÀNH', items: [{ to: '/reports', label: 'Báo cáo', icon: BarChart3 }, { to: '/notifications', label: 'Thông báo', icon: Bell }, { to: '/chat', label: 'Chat', icon: MessageCircle }, { to: '/settings', label: 'Cấu hình', icon: Settings }, { to: '/audit', label: 'Nhật ký hệ thống', icon: FileClock }, { to: '/error-logs', label: 'Nhật ký lỗi', icon: AlertTriangle }] },
 ];
 
 const titles: Record<string, string> = {
-  '/dashboard': 'Tổng quan vận hành', '/customers': 'Quản lý khách hàng', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Quản lý PT', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
+  '/dashboard': 'Tổng quan vận hành', '/customers': 'Khách hàng & PT', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Khách hàng & PT', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
 };
 
 function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => void; onLogout: () => Promise<void>; chatUnreadCount: number }) {
@@ -32,7 +32,7 @@ function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => voi
   return <>
     <div className="flex items-center gap-3 px-2">
       <span className="grid size-11 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-[#df3f73] to-[#9f1948] text-lg font-extrabold shadow-[0_12px_30px_rgba(189,36,88,.34)] ring-4 ring-white/[.035]">W</span>
-      <div><strong className="block text-[13px] font-extrabold tracking-[.17em]">WOMEN GYM</strong><small className="text-[9px] font-semibold tracking-[.08em] text-white/38">ADMIN OPERATION</small></div>
+      <div><strong className="block text-[13px] font-extrabold tracking-[.17em]">HP FITNESS</strong><small className="text-[9px] font-semibold tracking-[.08em] text-white/38">ADMIN OPERATION</small></div>
       <button className="ml-auto rounded-lg p-1 text-white/60 lg:hidden" onClick={close}><X size={18} /></button>
     </div>
     <div className="mt-8 flex-1 overflow-y-auto pr-1 [scrollbar-width:none]">
@@ -60,7 +60,7 @@ export function AppShell({ onLogout }: { onLogout: () => Promise<void> }) {
   const searchText = globalSearch.trim().toLocaleLowerCase('vi');
   const searchResults = searchText ? [
     ...customers.filter((item) => `${item.name} ${item.phone} ${item.code}`.toLocaleLowerCase('vi').includes(searchText)).slice(0, 4).map((item) => ({ id: `customer-${item.id}`, title: item.name, detail: `${item.code} · ${item.phone}`, to: `/customers?q=${encodeURIComponent(item.name)}`, type: 'Khách hàng' })),
-    ...coaches.filter((item) => `${item.name} ${item.phone} ${item.code}`.toLocaleLowerCase('vi').includes(searchText)).slice(0, 3).map((item) => ({ id: `coach-${item.id}`, title: `PT ${item.name}`, detail: `${item.code} · ${item.employment === 'FULL_TIME' ? 'Full-time' : 'Part-time'}`, to: `/coaches?coach=${item.id}`, type: 'PT' })),
+    ...coaches.filter((item) => `${item.name} ${item.phone} ${item.code}`.toLocaleLowerCase('vi').includes(searchText)).slice(0, 3).map((item) => ({ id: `coach-${item.id}`, title: `PT ${item.name}`, detail: `${item.code} · ${item.employment === 'FULL_TIME' ? 'Full-time' : 'Part-time'}`, to: `/customers?view=coaches&coach=${item.id}`, type: 'PT' })),
     ...searchableBookings.filter((item) => {
       const customer = customers.find((entry) => entry.id === item.customerId);
       return `${item.id} ${customer?.name ?? ''} ${item.date} ${item.startTime}`.toLocaleLowerCase('vi').includes(searchText);
@@ -138,7 +138,7 @@ export function AppShell({ onLogout }: { onLogout: () => Promise<void> }) {
       <header className="sticky top-0 z-20 flex min-h-[74px] items-center gap-4 border-b border-[#e6dbd6]/80 bg-[#faf7f5]/82 px-5 shadow-[0_5px_18px_rgba(50,31,39,.025)] backdrop-blur-xl md:px-8">
         <button aria-label="Mở menu" className="rounded-xl border bg-white p-2.5 lg:hidden" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
         {location.pathname !== '/dashboard' && <button aria-label="Quay lại màn trước" title="Quay lại" className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#e1d7d2] bg-white/90 px-3 text-[12px] font-bold text-[#65585d] shadow-sm transition hover:-translate-x-0.5 hover:border-[#cdbfba] hover:bg-white" onClick={goBack}><ArrowLeft size={16} /><span className="hidden xl:inline">Quay lại</span></button>}
-        <div><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">{todayLabel}</p><h1 className="mt-1 text-[17px] font-extrabold tracking-[-.025em]">{titles[location.pathname] ?? 'Women Gym'}</h1></div>
+        <div><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">{todayLabel}</p><h1 className="mt-1 text-[17px] font-extrabold tracking-[-.025em]">{titles[location.pathname] ?? 'HP Fitness'}</h1></div>
         <div className="ml-auto hidden items-center gap-2 md:flex">
           <div className="relative">
             <SearchInput className="w-64 bg-white/90" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} onClear={() => setGlobalSearch('')} onKeyDown={(event) => { if (event.key === 'Escape') setGlobalSearch(''); }} placeholder="Tìm khách, PT, booking..." />

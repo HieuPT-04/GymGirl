@@ -78,7 +78,7 @@ export function AdminLoginPage({ onAuthenticated }: { onAuthenticated: (session:
   return <main className="grid min-h-screen place-items-center bg-[radial-gradient(circle_at_90%_0%,rgba(218,61,111,.16),transparent_35%),#f9f5f2] p-5">
     <section className="w-full max-w-[430px] rounded-[30px] border border-white bg-white/90 p-8 shadow-[0_25px_80px_rgba(69,38,49,.13)]">
       <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-[#991746] text-white shadow-[0_12px_24px_rgba(190,30,86,.28)]"><ShieldCheck size={24} /></span>
-      <p className="mt-7 text-[11px] font-extrabold tracking-[.17em] text-brand-500">WOMEN GYM · ADMIN</p>
+      <p className="mt-7 text-[11px] font-extrabold tracking-[.17em] text-brand-500">HP FITNESS · ADMIN</p>
       <h1 className="mt-2 text-3xl font-extrabold tracking-[-.05em] text-ink">Đăng nhập vận hành</h1>
       <p className="mt-3 text-sm leading-6 text-[#82767b]">Xác thực bằng số điện thoại đã được cấp quyền quản trị.</p>
       <label className="mt-7 block text-xs font-bold text-[#55484d]">Số điện thoại</label>
