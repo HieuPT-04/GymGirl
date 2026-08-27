@@ -44,6 +44,7 @@ export function ScheduleBookingsPage() {
   const [supplementalCoachId, setSupplementalCoachId] = useState('');
   const [supplementalReason, setSupplementalReason] = useState('Mở thêm lớp theo nhu cầu vận hành');
   const [supplementalBusy, setSupplementalBusy] = useState(false);
+  const [reopeningSessionId, setReopeningSessionId] = useState<string | null>(null);
 
   const daySessions = assignments.filter((item) => item.date === selectedDate).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const selectedSession = daySessions.find((item) => item.id === selectedSessionId) ?? daySessions[0];
@@ -124,13 +125,23 @@ export function ScheduleBookingsPage() {
     }
   };
 
+  const reopenSession = async (sessionId: string) => {
+    if (reopeningSessionId) return;
+    setReopeningSessionId(sessionId);
+    try {
+      await reopenClassSession(sessionId, reason);
+    } finally {
+      setReopeningSessionId(null);
+    }
+  };
+
   return <div className="space-y-4">
     <Surface className="flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
       <div><p className="text-[10px] font-extrabold tracking-[.18em] text-brand-500">LỊCH & BOOKING · {formatOperationWeekRange(operationWeek)}</p><h2 className="mt-1 text-2xl font-extrabold tracking-[-.04em]">Quản lý lớp theo từng ngày</h2><p className="mt-1 text-xs text-[#81757a]">Chọn ngày, mở một lớp và xử lý đúng danh sách khách của lớp đó.</p></div>
       <div className="flex flex-wrap items-center gap-2"><StatusBadge tone={scheduleStatus === 'PUBLISHED' ? 'success' : 'warning'}>{scheduleStatus === 'PUBLISHED' ? 'Đã công bố' : 'Lịch đang nháp'}</StatusBadge><span className="rounded-xl bg-[#f5efec] px-3 py-2 text-[11px] font-bold text-[#776a6f]">{assignments.length} lớp · {bookings.length} booking</span>{canOpenSupplemental && <Button variant="secondary" onClick={openSupplementalDialog}><CalendarPlus2 size={15} /> Mở lớp bổ sung</Button>}</div>
     </Surface>
 
-    <Dialog.Root open={supplementalOpen} onOpenChange={setSupplementalOpen}>
+    <Dialog.Root open={supplementalOpen} onOpenChange={(open) => { if (!supplementalBusy) setSupplementalOpen(open); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-[#e5dad5] bg-white p-6 shadow-2xl focus:outline-none">
@@ -167,8 +178,8 @@ export function ScheduleBookingsPage() {
 
           {!supplementalSlotIsFuture && <p className="mt-4 rounded-xl bg-[#fff1ed] px-3 py-2 text-xs font-semibold text-[#a85140]">Chỉ được mở lớp có giờ bắt đầu trong tương lai.</p>}
           <div className="mt-6 flex justify-end gap-2">
-            <Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close>
-            <Button disabled={supplementalBusy || !supplementalCoachId || !supplementalSlotIsFuture || !supplementalReason.trim()} onClick={() => void submitSupplementalClass()}>{supplementalBusy ? 'Đang mở lớp…' : 'Mở và công bố lớp'}</Button>
+            <Dialog.Close asChild><Button variant="secondary" disabled={supplementalBusy}>Hủy</Button></Dialog.Close>
+            <Button disabled={!supplementalCoachId || !supplementalSlotIsFuture || !supplementalReason.trim()} loading={supplementalBusy} loadingText="Đang mở lớp…" onClick={() => void submitSupplementalClass()}>Mở và công bố lớp</Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -197,7 +208,7 @@ export function ScheduleBookingsPage() {
 
       <Surface className="overflow-hidden">
         {selectedSession ? <>
-          <div className="border-b px-5 py-4"><div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><p className="text-[9px] font-extrabold tracking-[.14em] text-brand-500">CHI TIẾT LỚP · {selectedSession.id.toUpperCase()}</p><StatusBadge tone={selectedSession.status === 'CLOSED' ? 'success' : selectedSession.status === 'IN_PROGRESS' || selectedSession.status === 'REOPENED' ? 'warning' : 'berry'}>{sessionLabel[selectedSession.status]}</StatusBadge></div><h3 className="mt-2 text-xl font-extrabold">{selectedSession.startTime}–{selectedSession.endTime} · {packageMeta[selectedSession.packageType].shortName}</h3><p className="mt-1 text-xs text-[#85797d]">PT {selectedCoach?.name} · {members.length}/{selectedSession.capacity} khách · {resolvedCount}/{members.length} đã xử lý điểm danh</p><p className="mt-2 text-[11px] font-semibold text-[#9a7f89]">PT điểm danh và chốt lớp trên ứng dụng. Admin theo dõi kết quả và chỉ mở lại khi cần điều chỉnh.</p></div><div className="flex flex-wrap gap-2">{selectedSession.status === 'CLOSED' && <Button variant="secondary" disabled={(selectedSession.reopenCount ?? 0) >= 1} onClick={() => reopenClassSession(selectedSession.id, reason)}><RotateCcw size={15} /> Mở lại lớp</Button>}</div></div>
+          <div className="border-b px-5 py-4"><div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"><div><div className="flex flex-wrap items-center gap-2"><p className="text-[9px] font-extrabold tracking-[.14em] text-brand-500">CHI TIẾT LỚP · {selectedSession.id.toUpperCase()}</p><StatusBadge tone={selectedSession.status === 'CLOSED' ? 'success' : selectedSession.status === 'IN_PROGRESS' || selectedSession.status === 'REOPENED' ? 'warning' : 'berry'}>{sessionLabel[selectedSession.status]}</StatusBadge></div><h3 className="mt-2 text-xl font-extrabold">{selectedSession.startTime}–{selectedSession.endTime} · {packageMeta[selectedSession.packageType].shortName}</h3><p className="mt-1 text-xs text-[#85797d]">PT {selectedCoach?.name} · {members.length}/{selectedSession.capacity} khách · {resolvedCount}/{members.length} đã xử lý điểm danh</p><p className="mt-2 text-[11px] font-semibold text-[#9a7f89]">PT điểm danh và chốt lớp trên ứng dụng. Admin theo dõi kết quả và chỉ mở lại khi cần điều chỉnh.</p></div><div className="flex flex-wrap gap-2">{selectedSession.status === 'CLOSED' && <Button variant="secondary" disabled={(selectedSession.reopenCount ?? 0) >= 1} loading={reopeningSessionId === selectedSession.id} loadingText="Đang mở lại…" onClick={() => void reopenSession(selectedSession.id)}><RotateCcw size={15} /> Mở lại lớp</Button>}</div></div>
             {selectedSession.status === 'CLOSED' && <div className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800"><CheckCircle2 className="mr-1 inline" size={13} /><strong>Đã chốt:</strong> {selectedSession.closedNote}</div>}
             {selectedSession.status === 'CLOSED' && (selectedSession.reopenCount ?? 0) < 1 && <label className="mt-3 block"><span className="mb-1 block text-[10px] font-bold text-[#81757a]">LÝ DO MỞ LẠI · BẮT BUỘC</span><Input className="!mt-0" value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
           </div>

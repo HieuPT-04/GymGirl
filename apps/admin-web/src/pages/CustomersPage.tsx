@@ -77,6 +77,7 @@ export function CustomersPage() {
   const [open, setOpen] = useState(false);
   const [renewOpen, setRenewOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   useEffect(() => {
     setSearch(searchParams.get('q') ?? '');
   }, [searchParams]);
@@ -95,12 +96,21 @@ export function CustomersPage() {
     const matchesStatus = statusFilter === 'ALL' || customer.status === statusFilter;
     return matchesSearch && matchesPackage && matchesStatus;
   }), [customers, packages, search, packageFilter, statusFilter]);
-  const { register, handleSubmit, reset, watch, formState: { errors } } = useForm<FormInput, unknown, FormData>({ resolver: zodResolver(schema), defaultValues: { joinedAt: currentBusinessDate(), packageType: 'GROUP_1_5', paymentMethod: 'TRANSFER', initialMeasures: { height: 163 } } });
-  const { register: registerRenewal, handleSubmit: handleRenewalSubmit, reset: resetRenewal, watch: watchRenewal, formState: { errors: renewalErrors } } = useForm<RenewalInput, unknown, RenewalData>({ resolver: zodResolver(renewalSchema), defaultValues: { purchasedAt: currentBusinessDate(), packageType: 'GROUP_1_5', paymentMethod: 'TRANSFER', initialMeasures: { height: 163 } } });
+  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<FormInput, unknown, FormData>({ resolver: zodResolver(schema), defaultValues: { joinedAt: currentBusinessDate(), packageType: 'GROUP_1_5', paymentMethod: 'TRANSFER', initialMeasures: { height: 163 } } });
+  const { register: registerRenewal, handleSubmit: handleRenewalSubmit, reset: resetRenewal, watch: watchRenewal, formState: { errors: renewalErrors, isSubmitting: isRenewing } } = useForm<RenewalInput, unknown, RenewalData>({ resolver: zodResolver(renewalSchema), defaultValues: { purchasedAt: currentBusinessDate(), packageType: 'GROUP_1_5', paymentMethod: 'TRANSFER', initialMeasures: { height: 163 } } });
   const selectedPackageType = watch('packageType') ?? 'GROUP_1_5';
   const selectedRenewalType = watchRenewal('packageType') ?? 'GROUP_1_5';
   const submit = async (data: FormData) => { if (await addCustomer(data)) { setOpen(false); reset(); } };
   const submitRenewal = async (data: RenewalData) => { if (selected && await purchaseNextPackage(selected.id, data)) { setRenewOpen(false); resetRenewal(); } };
+  const toggleCustomerStatus = async () => {
+    if (!selected || updatingStatus) return;
+    setUpdatingStatus(true);
+    try {
+      await setCustomerStatus(selected.id, selected.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
   const resetFilters = () => { setSearch(''); setPackageFilter('ALL'); setStatusFilter('ALL'); };
 
   const createDialog = <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -110,7 +120,7 @@ export function CustomersPage() {
       <Dialog.Content className="fixed right-0 top-0 z-50 h-full w-[min(640px,100%)] overflow-y-auto bg-canvas p-6 shadow-2xl md:p-8">
         <div className="flex items-start justify-between">
           <div><Dialog.Title className="text-2xl font-extrabold">Thu tiền & tạo tài khoản</Dialog.Title><Dialog.Description className="mt-2 text-sm text-[#7f7378]">Khách thanh toán đủ và được đo chỉ số đầu gói tại quầy. Số điện thoại dùng để kích hoạt ứng dụng bằng OTP.</Dialog.Description></div>
-          <Dialog.Close className="rounded-xl border bg-white p-2"><X size={18} /></Dialog.Close>
+          <Dialog.Close disabled={isSubmitting} className="rounded-xl border bg-white p-2 disabled:cursor-not-allowed disabled:opacity-45"><X size={18} /></Dialog.Close>
         </div>
         <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit(submit)}>
           <Field label="Họ và tên" error={errors.name?.message}><Input {...register('name')} /></Field>
@@ -132,7 +142,7 @@ export function CustomersPage() {
           <Field label="Loại gói"><Select {...register('packageType')}>{Object.entries(packageMeta).map(([value, meta]) => <option key={value} value={value}>{meta.name}</option>)}</Select></Field>
           <Field label="Phương thức thanh toán"><Select {...register('paymentMethod')}><option value="TRANSFER">Chuyển khoản</option><option value="CASH">Tiền mặt</option></Select></Field>
           <div className="sm:col-span-2 rounded-2xl border border-[#cfe5da] bg-[#edf7f2] p-4"><div className="flex items-center justify-between"><span className="text-sm font-semibold text-[#5d6f68]">Số tiền cần thu đủ</span><strong className="text-xl text-emerald-800">{money(packageMeta[selectedPackageType].listPrice)}</strong></div><p className="mt-2 text-xs leading-5 text-[#688078]">Giá được lấy tự động theo loại gói, không cho sửa và không hỗ trợ thanh toán một phần.</p></div>
-          <div className="sm:col-span-2"><Button className="w-full" type="submit"><ShieldCheck size={16} /> Xác nhận số đo, thu đủ & tạo tài khoản</Button></div>
+          <div className="sm:col-span-2"><Button className="w-full" type="submit" loading={isSubmitting} loadingText="Đang tạo khách hàng…"><ShieldCheck size={16} /> Xác nhận số đo, thu đủ & tạo tài khoản</Button></div>
         </form>
       </Dialog.Content>
     </Dialog.Portal>
@@ -148,7 +158,7 @@ export function CustomersPage() {
             <Dialog.Title className="mt-2 text-2xl font-extrabold">{selectedPackage ? 'Mua gói mới' : 'Thu tiền & kích hoạt gói'} cho {selected.name}</Dialog.Title>
             <Dialog.Description className="mt-2 text-sm leading-6 text-[#7f7378]">{selectedPackage ? 'Gói cũ được giữ nguyên trong lịch sử. Gói mới chỉ kích hoạt sau khi thu đủ tiền và ghi nhận lại số đo đầu chu kỳ.' : 'Hồ sơ khách đã tồn tại. Thu đủ tiền và ghi nhận số đo để mở quyền đặt lịch.'}</Dialog.Description>
           </div>
-          <Dialog.Close aria-label="Đóng mua gói" className="rounded-xl border bg-white p-2"><X size={18} /></Dialog.Close>
+          <Dialog.Close disabled={isRenewing} aria-label="Đóng mua gói" className="rounded-xl border bg-white p-2 disabled:cursor-not-allowed disabled:opacity-45"><X size={18} /></Dialog.Close>
         </div>
         <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={handleRenewalSubmit(submitRenewal)}>
           <Field label="Ngày mua gói" error={renewalErrors.purchasedAt?.message}><Input type="date" {...registerRenewal('purchasedAt')} /></Field>
@@ -165,7 +175,7 @@ export function CustomersPage() {
           </section>
           <Field label="Phương thức thanh toán"><Select {...registerRenewal('paymentMethod')}><option value="TRANSFER">Chuyển khoản</option><option value="CASH">Tiền mặt</option></Select></Field>
           <div className="rounded-2xl border border-[#cfe5da] bg-[#edf7f2] p-4"><small className="font-semibold text-[#64766f]">Thu đủ một lần</small><strong className="mt-1 block text-xl text-emerald-800">{money(packageMeta[selectedRenewalType].listPrice)}</strong></div>
-          <div className="sm:col-span-2"><Button className="w-full" type="submit"><ShoppingBag size={16} /> Thu đủ & kích hoạt gói</Button></div>
+          <div className="sm:col-span-2"><Button className="w-full" type="submit" loading={isRenewing} loadingText="Đang kích hoạt gói…"><ShoppingBag size={16} /> Thu đủ & kích hoạt gói</Button></div>
         </form>
       </Dialog.Content>
     </Dialog.Portal>
@@ -193,7 +203,7 @@ export function CustomersPage() {
         {selectedPackage && <section className="rounded-3xl border border-[#eadbd6] bg-white p-5"><div className="flex items-start gap-3"><span className="grid size-9 place-items-center rounded-xl bg-brand-50 text-brand-500"><Ruler size={17} /></span><div><h4 className="font-extrabold">Số đo đầu gói</h4><p className="mt-1 text-[11px] text-[#8b7e83]">Mốc so sánh khi hoàn thành {selectedPackage.totalSessions} buổi.</p></div></div><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: 'Cân nặng', value: `${selectedPackage.initialMeasures.weight} kg` }, { label: 'Vòng ngực', value: `${selectedPackage.initialMeasures.chest} cm` }, { label: 'Vòng eo', value: `${selectedPackage.initialMeasures.waist} cm` }, { label: 'Vòng mông', value: `${selectedPackage.initialMeasures.hip} cm` }].map((item) => <div className="rounded-2xl bg-[#faf7f5] p-3" key={item.label}><small className="text-[10px] text-[#91848a]">{item.label}</small><strong className="mt-1 block text-[15px]">{item.value}</strong></div>)}</div></section>}
         <section className="rounded-3xl border border-[#e7dcd7] bg-white p-5"><div className="flex items-center justify-between"><div className="flex items-center gap-2"><History size={17} className="text-brand-500" /><h4 className="font-extrabold">Lịch sử các gói</h4></div><StatusBadge tone="neutral">{selectedPackages.length} chu kỳ</StatusBadge></div><div className="mt-4 grid gap-3">{selectedPackages.map((item, index) => <div className={`rounded-2xl border p-4 ${item.id === selected.currentPackageId ? 'border-brand-200 bg-brand-50/55' : 'border-[#ece2de] bg-[#fcfaf9]'}`} key={item.id}><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><strong className="text-sm">Chu kỳ {selectedPackages.length - index} · {packageMeta[item.type].shortName}</strong>{item.id === selected.currentPackageId && <span className="rounded-full bg-brand-500 px-2 py-0.5 text-[9px] font-bold text-white">HIỆN TẠI</span>}</div><p className="mt-1 text-[11px] text-[#8a7d82]">Mua ngày {item.purchasedAt} · {money(item.salePrice)}</p></div><StatusBadge tone={item.status === 'ACTIVE' ? 'success' : item.status === 'AWAITING_ASSESSMENT' ? 'warning' : 'neutral'}>{packageStatusLabel[item.status]}</StatusBadge></div><div className="mt-3 flex items-center gap-3"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eee5e2]"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, item.completedSessions / item.totalSessions * 100)}%` }} /></div><strong className="text-xs">{item.completedSessions}/{item.totalSessions}</strong></div></div>)}</div></section>
         <section className="rounded-3xl border border-[#e7dcd7] bg-white p-5"><h4 className="font-extrabold">Thông tin hồ sơ</h4><dl className="mt-4 divide-y divide-[#eee5e1] text-sm">{[['Ngày tham gia', selected.joinedAt], ['Ngày sinh', selected.birthDate], ['Mục tiêu', selected.goal], ['Lưu ý sức khỏe', selected.health]].map(([label, value]) => <div className="grid gap-1 py-3 sm:grid-cols-[132px_1fr]" key={label}><dt className="text-xs font-semibold text-[#91848a]">{label}</dt><dd className="font-semibold leading-5">{value}</dd></div>)}</dl></section>
-        <section className="rounded-3xl border border-[#e7dcd7] bg-white p-5"><h4 className="font-extrabold">Thao tác quản trị</h4><p className="mt-1 text-xs leading-5 text-[#8b7e83]">{selectedPackage ? `Chỉ mở chu kỳ mới sau khi gói hiện tại đã đủ ${selectedPackage.totalSessions} buổi và phiếu đánh giá được duyệt.` : 'Hồ sơ chưa có gói. Cần thu đủ và nhập số đo trước khi khách được đặt lịch.'}</p><div className="mt-4 flex flex-wrap gap-2"><Button disabled={Boolean(selectedPackage && selectedPackage.status !== 'COMPLETED')} onClick={() => setRenewOpen(true)}><ShoppingBag size={16} /> {selectedPackage ? 'Mua gói tiếp theo' : 'Kích hoạt gói đầu tiên'}</Button><Button variant={selected.status === 'LOCKED' ? 'secondary' : 'danger'} onClick={() => setCustomerStatus(selected.id, selected.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED')}><LockKeyhole size={16} /> {selected.status === 'LOCKED' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}</Button></div>{selectedPackage && selectedPackage.status !== 'COMPLETED' && <p className="mt-3 rounded-xl bg-[#faf4f1] px-3 py-2 text-[11px] font-semibold text-[#8a645b]">{selectedPackage.status === 'AWAITING_ASSESSMENT' ? 'Đang chờ duyệt kết quả cuối gói; duyệt xong nút mua gói sẽ được mở.' : 'Gói hiện tại vẫn đang hoạt động; chưa cần tạo chu kỳ mới.'}</p>}</section>
+        <section className="rounded-3xl border border-[#e7dcd7] bg-white p-5"><h4 className="font-extrabold">Thao tác quản trị</h4><p className="mt-1 text-xs leading-5 text-[#8b7e83]">{selectedPackage ? `Chỉ mở chu kỳ mới sau khi gói hiện tại đã đủ ${selectedPackage.totalSessions} buổi và phiếu đánh giá được duyệt.` : 'Hồ sơ chưa có gói. Cần thu đủ và nhập số đo trước khi khách được đặt lịch.'}</p><div className="mt-4 flex flex-wrap gap-2"><Button disabled={Boolean(selectedPackage && selectedPackage.status !== 'COMPLETED')} onClick={() => setRenewOpen(true)}><ShoppingBag size={16} /> {selectedPackage ? 'Mua gói tiếp theo' : 'Kích hoạt gói đầu tiên'}</Button><Button variant={selected.status === 'LOCKED' ? 'secondary' : 'danger'} loading={updatingStatus} loadingText="Đang cập nhật…" onClick={() => void toggleCustomerStatus()}><LockKeyhole size={16} /> {selected.status === 'LOCKED' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}</Button></div>{selectedPackage && selectedPackage.status !== 'COMPLETED' && <p className="mt-3 rounded-xl bg-[#faf4f1] px-3 py-2 text-[11px] font-semibold text-[#8a645b]">{selectedPackage.status === 'AWAITING_ASSESSMENT' ? 'Đang chờ duyệt kết quả cuối gói; duyệt xong nút mua gói sẽ được mở.' : 'Gói hiện tại vẫn đang hoạt động; chưa cần tạo chu kỳ mới.'}</p>}</section>
       </div>
     </aside></div>}
     {renewalDialog}

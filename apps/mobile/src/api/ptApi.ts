@@ -11,6 +11,9 @@ import type {
   BackendFinalAssessment,
 } from "../types/api";
 
+const idempotencyKey = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
 export const ptApi = {
   coachClasses: (from: string, to: string, session: AuthSession) =>
     request<BackendCoachClass[]>(`/me/coach/classes?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, session),
@@ -38,7 +41,7 @@ export const ptApi = {
   closeClass: (classSessionId: string, session: AuthSession) =>
     request(`/class-sessions/${classSessionId}/close`, {
       method: "POST",
-      headers: { "Idempotency-Key": `mobile-close-${classSessionId}-${Date.now()}` },
+      headers: { "Idempotency-Key": idempotencyKey("mobile-close") },
     }, session),
   coachFinalAssessments: (session: AuthSession) =>
     request<BackendCoachAssessmentQueueItem[]>("/me/coach/final-assessments", {}, session),
@@ -57,4 +60,3 @@ export const ptApi = {
       body: JSON.stringify(values),
     }, session),
 };
-

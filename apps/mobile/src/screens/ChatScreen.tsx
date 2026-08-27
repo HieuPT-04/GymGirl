@@ -241,6 +241,7 @@ function ChatPanel({
   roomAvatarUrl,
   draft,
   setDraft,
+  sending,
   onSend,
   onSendAttachment,
   onBack,
@@ -259,6 +260,7 @@ function ChatPanel({
   roomAvatarUrl?: string | null;
   draft: string;
   setDraft: (v: string) => void;
+  sending: boolean;
   onSend: () => void;
   onSendAttachment: (
     file: { uri: string; name: string; type?: string | null },
@@ -491,17 +493,17 @@ function ChatPanel({
           multiline
           returnKeyType="send"
           onFocus={() => setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 80)}
-          onSubmitEditing={() => void onSend()}
+          onSubmitEditing={() => { if (!sending) void onSend(); }}
         />
         <Pressable
           onPress={() => void onSend()}
-          disabled={!draft.trim()}
+          disabled={!draft.trim() || sending}
           style={[
             styles.sendBtn,
-            !draft.trim() && styles.sendBtnDisabled,
+            (!draft.trim() || sending) && styles.sendBtnDisabled,
           ]}
         >
-          <Text style={styles.sendBtnText}>↑</Text>
+          <Text style={styles.sendBtnText}>{sending ? '…' : '↑'}</Text>
         </Pressable>
       </View>
       {emojiOpen ? (
@@ -536,6 +538,7 @@ export function ChatScreen({
   onClose?: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [phoneQuery, setPhoneQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -626,9 +629,16 @@ export function ChatScreen({
   };
 
   const handleSend = async () => {
-    if (!draft.trim()) return;
-    const sent = await sendMessage(draft);
-    if (sent) setDraft("");
+    if (!draft.trim() || sending) return;
+    const content = draft.trim();
+    setDraft("");
+    setSending(true);
+    try {
+      const sent = await sendMessage(content);
+      if (!sent) setDraft((current) => current || content);
+    } finally {
+      setSending(false);
+    }
   };
 
   // If no session
@@ -660,6 +670,7 @@ export function ChatScreen({
         roomAvatarUrl={presentation.avatarUrl}
         draft={draft}
         setDraft={setDraft}
+        sending={sending}
         onSend={handleSend}
         onSendAttachment={sendAttachment}
         onBack={() => setSelectedRoomId(null)}

@@ -243,6 +243,7 @@ export function AdminChatPage() {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const [connected, setConnected] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -402,9 +403,10 @@ export function AdminChatPage() {
   }, [meId, selectedRoomId]);
 
   const send = async () => {
-    if (!selectedRoomId || !meId || !draft.trim()) return;
+    if (!selectedRoomId || !meId || !draft.trim() || sending) return;
     const content = draft.trim();
     setDraft('');
+    setSending(true);
     setTimeout(() => scrollToBottom(), 50);
     try {
       const saved = await backend.sendMessage(selectedRoomId, meId, content);
@@ -417,6 +419,8 @@ export function AdminChatPage() {
     } catch (error) {
       setDraft(content);
       toast.error(apiErrorMessage(error));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -508,7 +512,7 @@ export function AdminChatPage() {
               placeholder="Nhập tin nhắn..."
               value={draft}
             />
-            <Button className="h-11 self-end" disabled={!draft.trim()} onClick={() => void send()}><Send size={16} /> Gửi</Button>
+            <Button className="h-11 self-end" disabled={!draft.trim()} loading={sending} loadingText="Đang gửi…" onClick={() => void send()}><Send size={16} /> Gửi</Button>
           </div>
         </> : <div className="grid flex-1 place-items-center bg-white p-8 text-center"><div><MessageCircle className="mx-auto text-brand-500" size={40} /><h3 className="mt-3 text-lg font-extrabold">Chọn một hội thoại</h3><p className="mt-2 text-sm text-[#817479]">Admin có thể trả lời trực tiếp tin nhắn realtime từ khách/PT.</p></div></div>}
       </section>

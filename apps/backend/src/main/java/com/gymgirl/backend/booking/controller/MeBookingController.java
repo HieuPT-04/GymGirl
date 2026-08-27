@@ -38,11 +38,13 @@ public class MeBookingController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<BookingResponse> create(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key")
+            @NotBlank @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody CreateBookingRequest request
     ) {
         return ApiResponse.created(
                 "Đăng ký ca tập thành công",
-                bookingService.create(actorId(jwt), request)
+                bookingService.create(actorId(jwt), idempotencyKey, request)
         );
     }
 

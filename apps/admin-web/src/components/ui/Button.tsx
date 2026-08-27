@@ -1,3 +1,4 @@
+import { LoaderCircle } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -9,6 +10,21 @@ const variants: Record<Variant, string> = {
   danger: 'border border-[#f5d8d1] bg-[#fff0ed] text-[#a64538] hover:-translate-y-0.5 hover:bg-[#ffe5df]',
 };
 
-export function Button({ variant = 'primary', className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; children: ReactNode }) {
-  return <button className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-[12px] font-extrabold tracking-[-.01em] transition duration-200 disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-45 ${variants[variant]} ${className}`} {...props}>{children}</button>;
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  children: ReactNode;
+  loading?: boolean;
+  loadingText?: string;
+};
+
+export function Button({ variant = 'primary', className = '', children, loading = false, loadingText, disabled, ...props }: ButtonProps) {
+  return <button
+    aria-busy={loading}
+    className={`inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-[12px] font-extrabold tracking-[-.01em] transition duration-200 disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-45 ${variants[variant]} ${className}`}
+    disabled={disabled || loading}
+    {...props}
+  >
+    {loading ? <LoaderCircle className="animate-spin" size={15} aria-hidden="true" /> : null}
+    {loading && loadingText ? loadingText : children}
+  </button>;
 }

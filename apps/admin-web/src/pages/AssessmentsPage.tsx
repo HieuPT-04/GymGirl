@@ -22,11 +22,22 @@ export function AssessmentsPage() {
   const [selectedId, setSelectedId] = useState('');
   const [reason, setReason] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
+  const [processingAction, setProcessingAction] = useState<'assign' | 'reject' | 'approve' | null>(null);
   const selected = assessments.find((item) => item.id === selectedId) ?? assessments[0];
 
   useEffect(() => {
     if (!selectedId && assessments[0]) setSelectedId(assessments[0].id);
   }, [assessments, selectedId]);
+
+  const runAction = async (action: 'assign' | 'reject' | 'approve', operation: () => Promise<unknown>) => {
+    if (processingAction) return;
+    setProcessingAction(action);
+    try {
+      await operation();
+    } finally {
+      setProcessingAction(null);
+    }
+  };
   useEffect(() => {
     const assessment = assessments.find((item) => item.id === selectedId) ?? assessments[0];
     setAssigneeId(assessment?.assignedCoachId ?? '');
@@ -89,14 +100,14 @@ export function AssessmentsPage() {
 
           {selected.status !== 'APPROVED' && <div className="mt-5 flex flex-col gap-3 rounded-2xl border bg-[#fbf8f7] p-4 sm:flex-row sm:items-end">
             <div className="flex-1"><Field label="PT phụ trách đo cuối gói"><Select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}><option value="">Chọn PT đang hoạt động</option>{coaches.filter((item) => item.status === 'ACTIVE').map((item) => <option key={item.id} value={item.id}>PT {item.name} · {item.employment === 'FULL_TIME' ? 'Full-time' : 'Part-time'}</option>)}</Select></Field></div>
-            <Button variant="secondary" disabled={!assigneeId || assigneeId === selected.assignedCoachId} onClick={() => void assignAssessmentCoach(selected.id, assigneeId)}>Giao phiếu cho PT</Button>
+            <Button variant="secondary" disabled={!assigneeId || assigneeId === selected.assignedCoachId || Boolean(processingAction)} loading={processingAction === 'assign'} loadingText="Đang giao phiếu…" onClick={() => void runAction('assign', () => assignAssessmentCoach(selected.id, assigneeId))}>Giao phiếu cho PT</Button>
           </div>}
 
           {selected.status === 'SUBMITTED' && <div className="mt-5 rounded-2xl border border-[#ecdeda] bg-[#fffaf8] p-4">
             <Field label="Lý do trả lại phiếu"><Textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Chỉ nhập khi số đo hoặc nhận xét cần PT kiểm tra lại" /></Field>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <Button variant="secondary" disabled={reason.trim().length < 5} onClick={() => rejectAssessment(selected.id, reason)}><RotateCcw size={16} /> Trả lại PT</Button>
-              <Button onClick={() => approveAssessment(selected.id)}><CheckCircle2 size={16} /> Duyệt & hoàn thành gói</Button>
+              <Button variant="secondary" disabled={reason.trim().length < 5 || Boolean(processingAction)} loading={processingAction === 'reject'} loadingText="Đang trả phiếu…" onClick={() => void runAction('reject', () => rejectAssessment(selected.id, reason))}><RotateCcw size={16} /> Trả lại PT</Button>
+              <Button disabled={Boolean(processingAction)} loading={processingAction === 'approve'} loadingText="Đang duyệt…" onClick={() => void runAction('approve', () => approveAssessment(selected.id))}><CheckCircle2 size={16} /> Duyệt & hoàn thành gói</Button>
             </div>
           </div>}
           {selected.status === 'APPROVED' && <div className="mt-5 flex justify-end"><StatusBadge tone="success">Kết quả đã sẵn sàng trên mobile</StatusBadge></div>}

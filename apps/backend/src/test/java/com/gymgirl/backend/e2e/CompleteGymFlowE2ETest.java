@@ -156,6 +156,7 @@ class CompleteGymFlowE2ETest {
 
         JsonNode booking = data(mockMvc.perform(post("/me/bookings")
                         .header(HttpHeaders.AUTHORIZATION, bearer(customerToken))
+                        .header("Idempotency-Key", "e2e-booking")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"startsAt":"%s"}

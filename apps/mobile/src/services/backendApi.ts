@@ -30,6 +30,10 @@ export type AuthSession = {
   accessExpiresAt: string;
   refreshExpiresAt: string;
 };
+
+function idempotencyKey(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 export type BackendMe = { id: string; phone: string; roles: string[] };
 export type BackendUserSummary = {
   id: string;
@@ -564,7 +568,11 @@ export const backend = {
   createBooking: (startsAt: string, session: AuthSession) =>
     request<BackendBooking>(
       "/me/bookings",
-      { method: "POST", body: JSON.stringify({ startsAt }) },
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey("mobile-book") },
+        body: JSON.stringify({ startsAt }),
+      },
       session,
     ),
   cancelBooking: (bookingId: string, session: AuthSession) =>
@@ -583,7 +591,7 @@ export const backend = {
       {
         method: "PATCH",
         headers: {
-          "Idempotency-Key": `mobile-reschedule-${bookingId}-${Date.now()}`,
+          "Idempotency-Key": idempotencyKey("mobile-reschedule"),
         },
         body: JSON.stringify({ startsAt }),
       },
@@ -671,7 +679,7 @@ export const backend = {
       {
         method: "POST",
         headers: {
-          "Idempotency-Key": `mobile-close-${classSessionId}-${Date.now()}`,
+          "Idempotency-Key": idempotencyKey("mobile-close"),
         },
       },
       session,

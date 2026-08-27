@@ -77,6 +77,7 @@ class BookingIntegrationTest {
 
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(accountId))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isCreated())
@@ -87,6 +88,7 @@ class BookingIntegrationTest {
 
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(accountId))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isConflict())
@@ -103,6 +105,43 @@ class BookingIntegrationTest {
                         + "(SELECT id FROM customers WHERE user_account_id = ?))",
                 Integer.class,
                 accountId
+        )).isEqualTo(1);
+    }
+
+    @Test
+    void repeatedCreateWithSameIdempotencyKeyReturnsExistingBooking() throws Exception {
+        UUID accountId = seedCustomerWithPackage();
+        String key = "booking-retry-" + UUID.randomUUID();
+        String request = """
+                {"startsAt":"2026-07-27T11:00:00Z"}
+                """;
+
+        String firstBookingId = objectMapper.readTree(mockMvc.perform(post("/me/bookings")
+                        .with(jwtFor(accountId))
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray())
+                .path("data").path("id").asText();
+
+        mockMvc.perform(post("/me/bookings")
+                        .with(jwtFor(accountId))
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(firstBookingId));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM bookings WHERE id = ?",
+                Integer.class,
+                UUID.fromString(firstBookingId)
+        )).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM booking_create_requests WHERE booking_id = ?",
+                Integer.class,
+                UUID.fromString(firstBookingId)
         )).isEqualTo(1);
     }
 
@@ -126,6 +165,7 @@ class BookingIntegrationTest {
     void adminCannotUseCustomerSelfBookingApi() throws Exception {
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(OWNER_ADMIN_ID))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"startsAt":"2026-07-27T11:00:00Z"}
@@ -140,6 +180,7 @@ class BookingIntegrationTest {
     ) throws Exception {
         return mockMvc.perform(post("/me/bookings")
                 .with(jwtFor(accountId))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"startsAt\":\"%s\"}".formatted(startsAt)));
     }
@@ -151,6 +192,7 @@ class BookingIntegrationTest {
             UUID accountId = seedCustomerWithPackage();
             mockMvc.perform(post("/me/bookings")
                             .with(jwtFor(accountId))
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"startsAt":"%s"}

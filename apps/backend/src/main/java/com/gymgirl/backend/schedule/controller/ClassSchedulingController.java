@@ -59,6 +59,8 @@ public class ClassSchedulingController {
     public ApiResponse<ClassSessionResponse> createSupplementalSession(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID scheduleWeekId,
+            @RequestHeader("Idempotency-Key")
+            @NotBlank @Size(max = 100) String idempotencyKey,
             @Valid @RequestBody CreateSupplementalClassSessionRequest request
     ) {
         return ApiResponse.created(
@@ -66,6 +68,7 @@ public class ClassSchedulingController {
                 classSchedulingService.createSupplementalSession(
                         actorId(jwt),
                         scheduleWeekId,
+                        idempotencyKey,
                         request
                 )
         );

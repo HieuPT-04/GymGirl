@@ -179,6 +179,7 @@ class ClassSchedulingIntegrationTest {
                                 scheduleWeekId
                         )
                         .with(adminJwt())
+                        .header("Idempotency-Key", "supplemental-class")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -194,6 +195,29 @@ class ClassSchedulingIntegrationTest {
                 .andExpect(jsonPath("$.data.coachId")
                         .value(firstCoachId.toString()))
                 .andExpect(jsonPath("$.data.assignedBookingCount").value(1));
+        mockMvc.perform(post(
+                                "/schedule-weeks/{id}/supplemental-sessions",
+                                scheduleWeekId
+                        )
+                        .with(adminJwt())
+                        .header("Idempotency-Key", "supplemental-class")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "startsAt": "2026-07-27T12:00:00Z",
+                                  "planCode": "GROUP_1_TO_5",
+                                  "planCapacity": 5,
+                                  "coachId": "%s",
+                                  "reason": "Mở thêm lớp theo nhu cầu tại quầy"
+                                }
+                                """.formatted(firstCoachId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.assignedBookingCount").value(1));
+        assertThat(count(
+                "SELECT COUNT(*) FROM supplemental_class_create_requests "
+                        + "WHERE schedule_week_id = '" + scheduleWeekId + "'"
+        )).isEqualTo(1);
         assertThat(count(
                 "SELECT COUNT(*) FROM bookings WHERE starts_at = '"
                         + SUPPLEMENTAL_SLOT_START

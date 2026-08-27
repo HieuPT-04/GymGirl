@@ -17,6 +17,17 @@ export function PtScheduleRequestsPage() {
   const [dateFilter, setDateFilter] = useState<DateFilter>('ALL');
   const [changeReason, setChangeReason] = useState('Đã kiểm tra nhu cầu vận hành và lịch lớp');
   const [showFullTime, setShowFullTime] = useState(false);
+  const [processingRequest, setProcessingRequest] = useState<string | null>(null);
+
+  const reviewRequest = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
+    if (processingRequest) return;
+    setProcessingRequest(`${id}:${decision}`);
+    try {
+      await reviewCoachChangeRequest(id, decision, changeReason);
+    } finally {
+      setProcessingRequest(null);
+    }
+  };
 
   const fullTimeCoaches = coaches.filter((item) => item.employment === 'FULL_TIME');
   const partTimeCoaches = coaches.filter((item) => item.employment === 'PART_TIME');
@@ -49,7 +60,7 @@ export function PtScheduleRequestsPage() {
       {coachChangeRequests.length ? <div className="divide-y">{coachChangeRequests.slice(0, 8).map((item) => <article className="grid gap-3 p-4 lg:grid-cols-[1fr_1.4fr_auto] lg:items-center" key={item.id}>
         <div><strong className="text-sm">PT {item.coachName}</strong><p className="mt-1 text-[11px] text-[#8d8085]">{item.type === 'EMPLOYMENT_TYPE' ? `Đổi sang ${item.targetEmploymentType === 'FULL_TIME' ? 'Full-time' : 'Part-time'}` : 'Xin nghỉ / đổi ca'}</p></div>
         <div><p className="text-xs font-semibold">{item.startsAt ? `${new Date(item.startsAt).toLocaleString('vi-VN')} – ${new Date(item.endsAt!).toLocaleString('vi-VN')}` : item.reason}</p><p className="mt-1 text-[10px] text-[#8d8085]">{item.reason}</p></div>
-        {item.status === 'PENDING' ? <div className="flex gap-2"><Button variant="secondary" className="!min-h-9 !px-3" onClick={() => void reviewCoachChangeRequest(item.id, 'REJECTED', changeReason)}><X size={14} /> Từ chối</Button><Button className="!min-h-9 !px-3" onClick={() => void reviewCoachChangeRequest(item.id, 'APPROVED', changeReason)}><Check size={14} /> Duyệt</Button></div> : <StatusBadge tone={item.status === 'APPROVED' ? 'success' : 'warning'}>{item.status === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối'}</StatusBadge>}
+        {item.status === 'PENDING' ? <div className="flex gap-2"><Button variant="secondary" className="!min-h-9 !px-3" disabled={Boolean(processingRequest)} loading={processingRequest === `${item.id}:REJECTED`} loadingText="Đang từ chối…" onClick={() => void reviewRequest(item.id, 'REJECTED')}><X size={14} /> Từ chối</Button><Button className="!min-h-9 !px-3" disabled={Boolean(processingRequest)} loading={processingRequest === `${item.id}:APPROVED`} loadingText="Đang duyệt…" onClick={() => void reviewRequest(item.id, 'APPROVED')}><Check size={14} /> Duyệt</Button></div> : <StatusBadge tone={item.status === 'APPROVED' ? 'success' : 'warning'}>{item.status === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối'}</StatusBadge>}
       </article>)}</div> : <EmptyState title="Chưa có yêu cầu thay đổi" description="Yêu cầu đổi loại PT hoặc xin nghỉ từ mobile sẽ xuất hiện tại đây." />}
     </Surface>
 

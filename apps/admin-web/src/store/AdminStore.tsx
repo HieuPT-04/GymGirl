@@ -354,7 +354,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       createdCustomer = customer;
       const paymentMethod = input.paymentMethod === 'TRANSFER' ? 'BANK_TRANSFER' : 'CASH';
       const initialMeasurement = { heightCm: input.initialMeasures.height, weightKg: input.initialMeasures.weight, bodyFatPercentage: null, muscleMassKg: null, visceralFatLevel: null, bustCm: input.initialMeasures.chest, waistCm: input.initialMeasures.waist, abdomenCm: null, hipCm: input.initialMeasures.hip, thighCm: null, armCm: null };
-      const createdPackage = await backend.createCustomerPackage(customer.id, `web-create-${Date.now()}-${customer.id}`, { packagePlanId: plan.id, amountVnd: plan.priceVnd, paymentMethod, initialMeasurement, goal: { note: input.goal } });
+      const createdPackage = await backend.createCustomerPackage(customer.id, `web-create-${customer.id}`, { packagePlanId: plan.id, amountVnd: plan.priceVnd, paymentMethod, initialMeasurement, goal: { note: input.goal } });
       setCustomers((items) => [...items, { id: customer.id, code: `WG${String(items.length + 1).padStart(3, '0')}`, status: 'ACTIVE', currentPackageId: createdPackage.id, name: input.name, phone: customer.phone, birthDate: input.birthDate, goal: input.goal, health: input.health, joinedAt: input.joinedAt }]);
       setPackages((items) => [...items, { id: createdPackage.id, customerId: customer.id, type: input.packageType, totalSessions: createdPackage.totalSessions, salePrice: createdPackage.priceVnd, purchasedAt: input.joinedAt, initialMeasures: input.initialMeasures, completedSessions: createdPackage.completedSessions, reservedSessions: 0, status: 'ACTIVE' }]);
       if (createdPackage.payment?.status === 'PAID') {
@@ -417,7 +417,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       const plan = plans.find((item) => item.code === planCode);
       if (!plan) throw new Error('Không tìm thấy gói tập trên Backend.');
       const paymentMethod = input.paymentMethod === 'TRANSFER' ? 'BANK_TRANSFER' : 'CASH';
-      const createdPackage = await backend.createCustomerPackage(customerId, `web-renew-${Date.now()}-${customerId}`, {
+      const createdPackage = await backend.createCustomerPackage(customerId, `web-renew-${customerId}-${input.purchasedAt}-${input.packageType}`, {
         packagePlanId: plan.id,
         amountVnd: plan.priceVnd,
         paymentMethod,
@@ -759,8 +759,9 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       return null;
     }
     try {
-      const session = await backend.createSupplementalClass(scheduleWeekId, {
-        startsAt: slotInstant(input.date, input.startTime),
+      const startsAt = slotInstant(input.date, input.startTime);
+      const session = await backend.createSupplementalClass(scheduleWeekId, `web-supp-${scheduleWeekId}-${input.date}-${input.startTime}-${input.coachId.slice(0, 8)}`, {
+        startsAt,
         planCode: planCodeFromPackageType(input.packageType),
         planCapacity: packageMeta[input.packageType].capacity,
         coachId: input.coachId,

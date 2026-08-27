@@ -76,6 +76,7 @@ public enum ErrorCode {
     BOOKING_CANCELLATION_NOT_ALLOWED("Trạng thái booking không cho phép hủy", HttpStatus.CONFLICT),
     BOOKING_CANCELLATION_LOCKED("Ca tập đã khóa hủy", HttpStatus.CONFLICT),
     BOOKING_IDEMPOTENCY_CONFLICT("Idempotency-Key đã được dùng cho giờ khác", HttpStatus.CONFLICT),
+    BOOKING_CREATE_IDEMPOTENCY_CONFLICT("Idempotency-Key đã được dùng cho yêu cầu đặt lịch khác", HttpStatus.CONFLICT),
     BOOKING_RESCHEDULE_NOT_ALLOWED("Trạng thái booking không cho phép đổi lịch", HttpStatus.CONFLICT),
     BOOKING_RESCHEDULE_LOCKED("Lịch cũ đã khóa thay đổi", HttpStatus.CONFLICT),
     BOOKING_RESCHEDULE_SAME_SLOT("Giờ mới phải khác giờ hiện tại", HttpStatus.BAD_REQUEST),
@@ -113,6 +114,7 @@ public enum ErrorCode {
     SUPPLEMENTAL_CLASS_WEEK_NOT_OPEN("Chỉ được mở lớp bổ sung cho tuần đã công bố hoặc đang diễn ra", HttpStatus.CONFLICT),
     SUPPLEMENTAL_CLASS_SLOT_STARTED("Chỉ được mở lớp bổ sung trước giờ bắt đầu ca", HttpStatus.CONFLICT),
     SUPPLEMENTAL_CLASS_PLAN_INVALID("Gói tập của lớp bổ sung không hợp lệ", HttpStatus.BAD_REQUEST),
+    SUPPLEMENTAL_CLASS_IDEMPOTENCY_CONFLICT("Idempotency-Key đã được dùng cho yêu cầu mở lớp bổ sung khác", HttpStatus.CONFLICT),
     COACH_DAILY_CLASS_LIMIT_REACHED("PT đã đạt số lớp tối đa trong ngày", HttpStatus.CONFLICT),
 
     // Final assessment errors

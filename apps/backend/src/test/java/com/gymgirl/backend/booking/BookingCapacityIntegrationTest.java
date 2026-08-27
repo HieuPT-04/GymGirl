@@ -150,6 +150,7 @@ class BookingCapacityIntegrationTest {
         assertThat(retry.status()).isEqualTo(201);
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(loser.accountId()))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingBody(SECOND_SLOT)))
                 .andExpect(status().isConflict())
@@ -168,6 +169,7 @@ class BookingCapacityIntegrationTest {
         );
         mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(loser.accountId()))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingBody(SECOND_SLOT)))
                 .andExpect(status().isCreated())
@@ -297,6 +299,7 @@ class BookingCapacityIntegrationTest {
             throws Exception {
         MvcResult result = mockMvc.perform(post("/me/bookings")
                         .with(jwtFor(accountId))
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(bookingBody(startsAt)))
                 .andReturn();

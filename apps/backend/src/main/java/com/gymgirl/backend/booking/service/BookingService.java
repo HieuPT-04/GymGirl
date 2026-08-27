@@ -9,10 +9,12 @@ import com.gymgirl.backend.booking.dto.request.CreateBookingRequest;
 import com.gymgirl.backend.booking.dto.request.RescheduleBookingRequest;
 import com.gymgirl.backend.booking.dto.response.BookingResponse;
 import com.gymgirl.backend.booking.entity.Booking;
+import com.gymgirl.backend.booking.entity.BookingCreateRequest;
 import com.gymgirl.backend.booking.entity.BookingRescheduleRequest;
 import com.gymgirl.backend.booking.mapper.BookingMapper;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingRepository;
+import com.gymgirl.backend.booking.repository.BookingCreateRequestRepository;
 import com.gymgirl.backend.booking.repository.BookingRescheduleRequestRepository;
 import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.coach.entity.Coach;
@@ -56,6 +58,7 @@ public class BookingService {
             );
 
     private final BookingRepository bookingRepository;
+    private final BookingCreateRequestRepository createRequestRepository;
     private final BookingRescheduleRequestRepository rescheduleRequestRepository;
     private final CustomerRepository customerRepository;
     private final CustomerPackageRepository customerPackageRepository;
@@ -72,6 +75,15 @@ public class BookingService {
 
     @Transactional
     public BookingResponse create(UUID actorId, CreateBookingRequest request) {
+        return create(actorId, "internal-" + UUID.randomUUID(), request);
+    }
+
+    @Transactional
+    public BookingResponse create(
+            UUID actorId,
+            String idempotencyKey,
+            CreateBookingRequest request
+    ) {
         accessControlService.requireRole(actorId, RoleCode.USER);
         Customer customer = customerRepository.findByUserAccountId(actorId)
                 .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
@@ -80,6 +92,19 @@ public class BookingService {
                 .orElseThrow(() -> new AppException(
                         ErrorCode.CUSTOMER_ACTIVE_PACKAGE_NOT_FOUND
                 ));
+        String normalizedKey = idempotencyKey.trim();
+        BookingCreateRequest existing = createRequestRepository
+                .findByCustomerIdAndIdempotencyKey(customer.getId(), normalizedKey)
+                .orElse(null);
+        if (existing != null) {
+            if (!existing.getTargetStartsAt().equals(request.startsAt())) {
+                throw new AppException(ErrorCode.BOOKING_CREATE_IDEMPOTENCY_CONFLICT);
+            }
+            return toResponse(
+                    bookingRepository.findById(existing.getBookingId())
+                            .orElseThrow(() -> new AppException(ErrorCode.BOOKING_NOT_FOUND))
+            );
+        }
         if (customerPackage.getRemainingSessions() <= 0) {
             throw new AppException(
                     ErrorCode.CUSTOMER_PACKAGE_SESSIONS_EXHAUSTED
@@ -126,6 +151,14 @@ public class BookingService {
             assignPublishedSlot(booking, customerPackage);
         }
         bookingRepository.save(booking);
+        createRequestRepository.save(new BookingCreateRequest(
+                UUID.randomUUID(),
+                customer.getId(),
+                booking.getId(),
+                normalizedKey,
+                request.startsAt(),
+                now
+        ));
         BookingResponse response = toResponse(booking);
         auditLogService.append(new AuditEvent(
                 actorId,

@@ -35,6 +35,39 @@ export function PtAssignmentPage() {
   const [coachId, setCoachId] = useState('');
   const [queueSearch, setQueueSearch] = useState('');
   const [queueType, setQueueType] = useState<PackageType | 'ALL'>('ALL');
+  const [publishing, setPublishing] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [removingSessionId, setRemovingSessionId] = useState<string | null>(null);
+
+  const handlePublish = async () => {
+    if (publishing || scheduleStatus === 'PUBLISHED') return;
+    setPublishing(true);
+    try {
+      await publishSchedule();
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleAssign = async () => {
+    if (assigning || !coachId || demand === 0) return;
+    setAssigning(true);
+    try {
+      if (await assignCoach(date, slot, coachId, type)) setCoachId('');
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleRemove = async (classSessionId: string) => {
+    if (removingSessionId) return;
+    setRemovingSessionId(classSessionId);
+    try {
+      await removeAssignment(classSessionId);
+    } finally {
+      setRemovingSessionId(null);
+    }
+  };
 
   const pendingGroups = useMemo(() => {
     const weekDates = new Set<string>(operationWeek.map((item) => item.date));
@@ -127,7 +160,7 @@ export function PtAssignmentPage() {
       compact
       eyebrow={`XẾP LỊCH PT · TUẦN ${formatOperationWeekRange(operationWeek)}`}
       title="Bàn điều phối lịch tuần"
-      actions={<Button onClick={publishSchedule} disabled={scheduleStatus === 'PUBLISHED'}><Send size={16} /> {scheduleStatus === 'PUBLISHED' ? 'Lịch tuần đã công bố' : 'Kiểm tra & công bố tuần'}</Button>}
+      actions={<Button onClick={() => void handlePublish()} disabled={scheduleStatus === 'PUBLISHED'} loading={publishing} loadingText="Đang công bố tuần…"><Send size={16} /> {scheduleStatus === 'PUBLISHED' ? 'Lịch tuần đã công bố' : 'Kiểm tra & công bố tuần'}</Button>}
     />
 
     <Surface className="grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-4 xl:grid-cols-7">
@@ -204,10 +237,10 @@ export function PtAssignmentPage() {
             <div>
               <div className="flex items-center justify-between"><div><p className="text-[9px] font-black tracking-[.13em] text-[#95888d]">PT ĐỦ ĐIỀU KIỆN</p><h4 className="mt-1 text-sm font-extrabold">Chọn PT phụ trách ca này</h4></div><span className="text-[10px] text-[#8d8085]">Đã lọc trùng ca và quá tải</span></div>
               {eligible.length ? <div className="mt-3 grid gap-2 2xl:grid-cols-2">{eligible.map((coach) => { const selected = coach.id === coachId; const assignedToday = assignments.filter((item) => item.date === date && item.coachId === coach.id).length; return <button className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${selected ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/10' : 'border-[#e8ddd8] bg-white hover:border-brand-300'}`} onClick={() => setCoachId(coach.id)} key={coach.id}><span className={`grid size-9 shrink-0 place-items-center rounded-xl text-[10px] font-black ${selected ? 'bg-brand-500 text-white' : 'bg-[#f3eeec] text-[#6f6267]'}`}>{coach.name.split(' ').map((word) => word[0]).slice(-2).join('')}</span><div className="min-w-0 flex-1"><strong className="block truncate text-[12px]">PT {coach.name}</strong><p className="mt-0.5 truncate text-[10px] text-[#8a7d82]">{coach.employment === 'FULL_TIME' ? 'Full-time · có ca' : 'Part-time · đã duyệt'} · {assignedToday}/{coach.maxSlotsPerDay} lớp hôm nay</p></div>{selected && <CheckCircle2 size={16} className="shrink-0 text-brand-500" />}</button>; })}</div> : <div className="mt-3 rounded-xl border border-dashed border-[#efcfc5] bg-[#fff8f5] p-6 text-center"><AlertCircle className="mx-auto text-[#a85140]" size={20} /><strong className="mt-2 block text-[12px]">Chưa có PT phù hợp</strong><p className="mt-1 text-[10px] text-[#8a6f68]">Kiểm tra lịch Part-time hoặc tải làm việc trong ngày.</p></div>}
-              <Button className="mt-3 w-full" disabled={!coachId || demand === 0} onClick={async () => { if (await assignCoach(date, slot, coachId, type)) setCoachId(''); }}><UserRoundPlus size={16} /> Phân PT và tự chia {demand} khách</Button>
+              <Button className="mt-3 w-full" disabled={!coachId || demand === 0} loading={assigning} loadingText="Đang phân PT…" onClick={() => void handleAssign()}><UserRoundPlus size={16} /> Phân PT và tự chia {demand} khách</Button>
             </div>
 
-            <div className="rounded-2xl bg-[#faf7f5] p-4"><div className="flex items-center justify-between"><h4 className="text-[12px] font-extrabold">PT đã phân trong nhóm</h4><StatusBadge tone={relevant.length >= required ? 'success' : 'warning'}>{relevant.length}/{required}</StatusBadge></div><div className="mt-3 grid gap-2">{relevant.length ? relevant.map((item) => { const coach = coaches.find((entry) => entry.id === item.coachId); const customerCount = bookings.filter((booking) => booking.classSessionId === item.id && booking.status !== 'CANCELLED').length; return <div className="flex items-center gap-3 rounded-xl border border-[#e5dad5] bg-white p-3" key={item.id}><span className="grid size-9 place-items-center rounded-xl bg-brand-100 text-[10px] font-bold text-brand-500">{coach?.name.split(' ').map((word) => word[0]).slice(-2).join('')}</span><div className="min-w-0 flex-1"><strong className="block truncate text-[11px]">PT {coach?.name}</strong><p className="mt-0.5 text-[10px] text-[#8d8085]">{customerCount}/{item.capacity} khách</p></div><button aria-label={`Gỡ PT ${coach?.name}`} className="grid size-8 place-items-center rounded-lg text-[#9a8d92] transition hover:bg-[#fff0eb] hover:text-[#a85140]" onClick={() => removeAssignment(item.id)}><Trash2 size={14} /></button></div>; }) : <div className="rounded-xl border border-dashed border-[#dfd2cd] bg-white p-5 text-center text-[10px] text-[#95898d]">Chưa phân PT cho nhóm này.</div>}</div>
+              <div className="rounded-2xl bg-[#faf7f5] p-4"><div className="flex items-center justify-between"><h4 className="text-[12px] font-extrabold">PT đã phân trong nhóm</h4><StatusBadge tone={relevant.length >= required ? 'success' : 'warning'}>{relevant.length}/{required}</StatusBadge></div><div className="mt-3 grid gap-2">{relevant.length ? relevant.map((item) => { const coach = coaches.find((entry) => entry.id === item.coachId); const customerCount = bookings.filter((booking) => booking.classSessionId === item.id && booking.status !== 'CANCELLED').length; return <div className="flex items-center gap-3 rounded-xl border border-[#e5dad5] bg-white p-3" key={item.id}><span className="grid size-9 place-items-center rounded-xl bg-brand-100 text-[10px] font-bold text-brand-500">{coach?.name.split(' ').map((word) => word[0]).slice(-2).join('')}</span><div className="min-w-0 flex-1"><strong className="block truncate text-[11px]">PT {coach?.name}</strong><p className="mt-0.5 text-[10px] text-[#8d8085]">{customerCount}/{item.capacity} khách</p></div><button aria-busy={removingSessionId === item.id} disabled={Boolean(removingSessionId)} aria-label={`Gỡ PT ${coach?.name}`} className="grid size-8 place-items-center rounded-lg text-[#9a8d92] transition hover:bg-[#fff0eb] hover:text-[#a85140] disabled:cursor-not-allowed disabled:opacity-45" onClick={() => void handleRemove(item.id)}>{removingSessionId === item.id ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Trash2 size={14} />}</button></div>; }) : <div className="rounded-xl border border-dashed border-[#dfd2cd] bg-white p-5 text-center text-[10px] text-[#95898d]">Chưa phân PT cho nhóm này.</div>}</div>
               <div className="mt-4 border-t border-[#e6dcd7] pt-3"><div className="flex items-center gap-2"><CheckCircle2 size={15} className={unassignedCount ? 'text-[#a85140]' : 'text-emerald-700'} /><strong className="text-[11px]">Trạng thái công bố tuần</strong></div><p className="mt-1 text-[10px] leading-4 text-[#817479]">{unassignedCount ? `Còn ${unassignedCount} booking chưa được phân PT.` : 'Mọi booking đã đúng loại gói và sức chứa.'}</p></div>
             </div>
           </div>

@@ -85,6 +85,7 @@ export function PackagesPage() {
   const [planOpen, setPlanOpen] = useState(false);
   const [planForm, setPlanForm] = useState<PlanForm>(emptyPlanForm);
   const [planBusy, setPlanBusy] = useState(false);
+  const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
 
   const sortedPlans = [...plans].sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0));
 
@@ -132,12 +133,16 @@ export function PackagesPage() {
 
   const deletePlan = async (plan: BackendPackagePlan) => {
     if (!window.confirm(`Ngưng bán gói "${plan.name}"? Gói khách đã mua vẫn được giữ lịch sử.`)) return;
+    if (deletingPlanId) return;
+    setDeletingPlanId(plan.id);
     try {
       await backend.deletePackagePlan(plan.id);
       await loadPlans();
       toast.success('Đã ngưng bán gói');
     } catch (error) {
       toast.error(apiErrorMessage(error));
+    } finally {
+      setDeletingPlanId(null);
     }
   };
 
@@ -153,7 +158,7 @@ export function PackagesPage() {
           <h3 className="mt-4 text-lg font-extrabold">{plan.name}</h3>
           <p className="mt-2 text-2xl font-extrabold text-brand-500">{money(plan.priceVnd)}</p>
           <p className="mt-2 text-[11px] text-[#877a80]">Mã {plan.code} · tối đa {plan.capacity} khách/PT/ca</p>
-          <div className="mt-5 flex gap-2"><Button variant="secondary" className="!min-h-9 !px-3" onClick={() => openEditPlan(plan)}><Pencil size={14} /> Sửa</Button>{plan.status === 'ACTIVE' ? <Button variant="secondary" className="!min-h-9 !px-3" onClick={() => void deletePlan(plan)}><Trash2 size={14} /> Ngưng bán</Button> : null}</div>
+          <div className="mt-5 flex gap-2"><Button variant="secondary" className="!min-h-9 !px-3" disabled={Boolean(deletingPlanId)} onClick={() => openEditPlan(plan)}><Pencil size={14} /> Sửa</Button>{plan.status === 'ACTIVE' ? <Button variant="secondary" className="!min-h-9 !px-3" disabled={Boolean(deletingPlanId)} loading={deletingPlanId === plan.id} loadingText="Đang ngưng…" onClick={() => void deletePlan(plan)}><Trash2 size={14} /> Ngưng bán</Button> : null}</div>
         </div>)}
       </div>
     </Surface>

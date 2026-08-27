@@ -174,6 +174,9 @@ function AppContent() {
   const notifications = role === "pt" ? ptData.notifications : customerData.notifications;
   const setNotifications = role === "pt" ? ptData.setNotifications : customerData.setNotifications;
   const [bookingActionPending, setBookingActionPending] = useState(false);
+  const [attendancePendingIds, setAttendancePendingIds] = useState<Set<string>>(() => new Set());
+  const [closingClassSessionId, setClosingClassSessionId] = useState<string | null>(null);
+  const [employmentChangePending, setEmploymentChangePending] = useState(false);
 
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
@@ -659,11 +662,13 @@ function AppContent() {
     bookingId: string,
     status: "CHECKED_IN" | "NO_SHOW",
   ) => {
+    if (attendancePendingIds.has(bookingId)) return;
     const booking = ptAssignedBookings.find((item) => item.id === bookingId);
     if (!apiSession || !booking?.classSessionId) {
       Alert.alert("Chưa thể điểm danh", "Lớp chưa có dữ liệu Backend hợp lệ.");
       return;
     }
+    setAttendancePendingIds((current) => new Set(current).add(bookingId));
     try {
       await backend.recordAttendance(
         booking.classSessionId,
@@ -677,6 +682,12 @@ function AppContent() {
         error instanceof Error ? error.message : "Vui lòng thử lại.",
       );
       return;
+    } finally {
+      setAttendancePendingIds((current) => {
+        const next = new Set(current);
+        next.delete(bookingId);
+        return next;
+      });
     }
     setPtAssignedBookings((current) =>
       current.map((item) =>
@@ -698,8 +709,10 @@ function AppContent() {
     const firstBooking = classBookings[0];
     if (!apiSession || !firstBooking?.classSessionId) {
       Alert.alert("Chưa thể chốt lớp", "Lớp chưa có dữ liệu Backend hợp lệ.");
-      return;
+      return false;
     }
+    if (closingClassSessionId) return false;
+    setClosingClassSessionId(firstBooking.classSessionId);
     try {
       await backend.closeClass(firstBooking.classSessionId, apiSession);
     } catch (error) {
@@ -707,7 +720,9 @@ function AppContent() {
         "Chưa thể chốt lớp",
         error instanceof Error ? error.message : "Vui lòng thử lại.",
       );
-      return;
+      return false;
+    } finally {
+      setClosingClassSessionId(null);
     }
     setPtAssignedBookings((current) =>
       current.filter(
@@ -745,6 +760,7 @@ function AppContent() {
       "Đã chốt lớp",
       `${checkedIn.length} khách hoàn thành${noShows.length ? ` · ${noShows.length} khách vắng` : ""}.`,
     );
+    return true;
   };
 
   const renderScreen = () => {
@@ -848,6 +864,8 @@ function AppContent() {
               handlePtAttendance(bookingId, "NO_SHOW")
             }
             onFinishClass={handlePtFinishClass}
+            attendancePendingIds={attendancePendingIds}
+            closingClassSessionId={closingClassSessionId}
           />
         );
       }
@@ -921,7 +939,9 @@ function AppContent() {
             profile={ptProfile}
             employmentType={ptEmploymentType}
             employmentRequest={ptEmploymentRequest}
-            onRequestEmploymentChange={(target) => {
+            employmentChangePending={employmentChangePending}
+            onRequestEmploymentChange={async (target) => {
+              if (employmentChangePending) return;
               if (!apiSession) {
                 Alert.alert(
                   "Phiên đăng nhập đã hết hạn",
@@ -929,36 +949,35 @@ function AppContent() {
                 );
                 return;
               }
-              void backend
-                .createCoachChangeRequest(
+              setEmploymentChangePending(true);
+              try {
+                await backend.createCoachChangeRequest(
                   {
                     type: "EMPLOYMENT_TYPE",
                     targetEmploymentType: target,
                     reason: `PT đề nghị chuyển sang ${target}`,
                   },
                   apiSession,
-                )
-                .then(() => {
-                  setPtEmploymentRequest({ target, status: "PENDING" });
-                  setNotifications((current) => [
-                    {
-                      id: `employment-request-${Date.now()}`,
-                      title: "Đã gửi yêu cầu đổi loại PT",
-                      body: "Admin sẽ xem xét và phản hồi trên hệ thống.",
-                      time: "Vừa xong",
-                      unread: true,
-                    },
-                    ...current,
-                  ]);
-                })
-                .catch((error) =>
-                  Alert.alert(
-                    "Chưa thể gửi yêu cầu",
-                    error instanceof Error
-                      ? error.message
-                      : "Vui lòng thử lại.",
-                  ),
                 );
+                setPtEmploymentRequest({ target, status: "PENDING" });
+                setNotifications((current) => [
+                  {
+                    id: `employment-request-${Date.now()}`,
+                    title: "Đã gửi yêu cầu đổi loại PT",
+                    body: "Admin sẽ xem xét và phản hồi trên hệ thống.",
+                    time: "Vừa xong",
+                    unread: true,
+                  },
+                  ...current,
+                ]);
+              } catch (error) {
+                Alert.alert(
+                  "Chưa thể gửi yêu cầu",
+                  error instanceof Error ? error.message : "Vui lòng thử lại.",
+                );
+              } finally {
+                setEmploymentChangePending(false);
+              }
             }}
             onSwitchRole={() => void handleLogout()}
             onLogoutAll={handleLogoutAll}

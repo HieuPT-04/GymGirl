@@ -23,10 +23,12 @@ import com.gymgirl.backend.schedule.dto.request.CreateSupplementalClassSessionRe
 import com.gymgirl.backend.schedule.dto.response.ClassSessionResponse;
 import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
+import com.gymgirl.backend.schedule.entity.SupplementalClassCreateRequest;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.model.ScheduleWeekStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
+import com.gymgirl.backend.schedule.repository.SupplementalClassCreateRequestRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClassSchedulingService {
 
     private final ScheduleWeekRepository scheduleWeekRepository;
+    private final SupplementalClassCreateRequestRepository supplementalRequestRepository;
     private final ClassSessionRepository classSessionRepository;
     private final BookingRepository bookingRepository;
     private final CoachRepository coachRepository;
@@ -62,10 +65,43 @@ public class ClassSchedulingService {
             UUID scheduleWeekId,
             CreateSupplementalClassSessionRequest request
     ) {
+        return createSupplementalSession(
+                actorId,
+                scheduleWeekId,
+                "internal-" + UUID.randomUUID(),
+                request
+        );
+    }
+
+    @Transactional
+    public ClassSessionResponse createSupplementalSession(
+            UUID actorId,
+            UUID scheduleWeekId,
+            String idempotencyKey,
+            CreateSupplementalClassSessionRequest request
+    ) {
         Instant now = clock.instant();
         ScheduleWeek week = scheduleWeekRepository.findByIdForUpdate(scheduleWeekId)
                 .orElseThrow(() -> new AppException(ErrorCode.SCHEDULE_WEEK_NOT_FOUND));
         accessControlService.requireAdminBranchAccess(actorId, week.getBranchId());
+        String normalizedKey = idempotencyKey.trim();
+        SupplementalClassCreateRequest existing = supplementalRequestRepository
+                .findByScheduleWeekIdAndIdempotencyKey(scheduleWeekId, normalizedKey)
+                .orElse(null);
+        if (existing != null) {
+            String requestedPlanCode = request.planCode().trim();
+            if (!existing.getStartsAt().equals(request.startsAt())
+                    || !existing.getCoachId().equals(request.coachId())
+                    || !existing.getPlanCode().equals(requestedPlanCode)) {
+                throw new AppException(
+                        ErrorCode.SUPPLEMENTAL_CLASS_IDEMPOTENCY_CONFLICT
+                );
+            }
+            return response(classSessionRepository.findById(existing.getClassSessionId())
+                    .orElseThrow(() -> new AppException(
+                            ErrorCode.CLASS_SESSION_NOT_FOUND
+                    )));
+        }
         week.synchronize(lifecycle.resolve(week.getWeekStart(), week.getStatus(), now), now);
         if (week.getStatus() != ScheduleWeekStatus.PUBLISHED
                 && week.getStatus() != ScheduleWeekStatus.IN_PROGRESS) {
@@ -132,6 +168,16 @@ public class ClassSchedulingService {
         session.assignCoach(coach.getId(), now);
         session.publish(now);
         classSessionRepository.save(session);
+        supplementalRequestRepository.save(new SupplementalClassCreateRequest(
+                UUID.randomUUID(),
+                week.getId(),
+                session.getId(),
+                normalizedKey,
+                request.startsAt(),
+                coach.getId(),
+                planCode,
+                now
+        ));
 
         List<Booking> assignedBookings = bookingRepository
                 .findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusOrderByCreatedAtAsc(
