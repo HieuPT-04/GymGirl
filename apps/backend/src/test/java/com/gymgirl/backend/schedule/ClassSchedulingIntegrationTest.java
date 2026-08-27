@@ -55,6 +55,8 @@ class ClassSchedulingIntegrationTest {
             UUID.fromString("00000000-0000-0000-0000-000000000301");
     private static final Instant SLOT_START =
             Instant.parse("2026-07-27T11:00:00Z");
+    private static final Instant SUPPLEMENTAL_SLOT_START =
+            Instant.parse("2026-07-27T12:00:00Z");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES =
@@ -171,6 +173,41 @@ class ClassSchedulingIntegrationTest {
                         + "WHERE action = 'SCHEDULE_WEEK_PUBLISHED'"
         )).isEqualTo(1);
 
+        seedBookings(scheduleWeekId, 1, SUPPLEMENTAL_SLOT_START);
+        mockMvc.perform(post(
+                                "/schedule-weeks/{id}/supplemental-sessions",
+                                scheduleWeekId
+                        )
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "startsAt": "2026-07-27T12:00:00Z",
+                                  "planCode": "GROUP_1_TO_5",
+                                  "planCapacity": 5,
+                                  "coachId": "%s",
+                                  "reason": "Mở thêm lớp theo nhu cầu tại quầy"
+                                }
+                                """.formatted(firstCoachId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.coachId")
+                        .value(firstCoachId.toString()))
+                .andExpect(jsonPath("$.data.assignedBookingCount").value(1));
+        assertThat(count(
+                "SELECT COUNT(*) FROM bookings WHERE starts_at = '"
+                        + SUPPLEMENTAL_SLOT_START
+                        + "' AND status = 'ASSIGNED' AND class_session_id IS NOT NULL"
+        )).isEqualTo(1);
+        assertThat(count(
+                "SELECT COUNT(*) FROM audit_logs "
+                        + "WHERE action = 'SUPPLEMENTAL_CLASS_SESSION_CREATED'"
+        )).isEqualTo(1);
+        assertThat(count(
+                "SELECT COUNT(*) FROM user_notifications "
+                        + "WHERE type = 'SUPPLEMENTAL_CLASS_ASSIGNED'"
+        )).isEqualTo(1);
+
         mockMvc.perform(post("/schedule-weeks/{id}/publish", scheduleWeekId)
                         .with(adminJwt())
                         .header("Idempotency-Key", "another-key"))
@@ -198,6 +235,14 @@ class ClassSchedulingIntegrationTest {
     }
 
     private void seedBookings(UUID scheduleWeekId, int count) {
+        seedBookings(scheduleWeekId, count, SLOT_START);
+    }
+
+    private void seedBookings(
+            UUID scheduleWeekId,
+            int count,
+            Instant startsAt
+    ) {
         List<Object[]> rows = new ArrayList<>();
         Instant now = Instant.parse("2026-07-24T08:00:00Z");
         for (int index = 0; index < count; index++) {
@@ -248,8 +293,8 @@ class ClassSchedulingIntegrationTest {
                     customerId,
                     packageId,
                     DEFAULT_BRANCH_ID,
-                    Timestamp.from(SLOT_START),
-                    Timestamp.from(SLOT_START.plusSeconds(3600)),
+                    Timestamp.from(startsAt),
+                    Timestamp.from(startsAt.plusSeconds(3600)),
                     Timestamp.from(now),
                     Timestamp.from(now)
             });

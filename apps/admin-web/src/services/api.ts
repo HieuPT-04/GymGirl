@@ -498,6 +498,7 @@ export const backend = {
   scheduleWeeks: (branchId: string) => unwrap<BackendScheduleWeek[]>(api.get('/schedule-weeks', { params: { branchId } })),
   scheduleOperations: (scheduleWeekId: string) => unwrap<BackendScheduleOperations>(api.get(`/schedule-weeks/${scheduleWeekId}/operations`)),
   createClassSessions: (scheduleWeekId: string, payload: { startsAt: string; planCode: string; planCapacity: number; classCount: number }) => unwrap<BackendClassSession[]>(api.post(`/schedule-weeks/${scheduleWeekId}/sessions`, payload)),
+  createSupplementalClass: (scheduleWeekId: string, payload: { startsAt: string; planCode: string; planCapacity: number; coachId: string; reason: string }) => unwrap<BackendClassSession>(api.post(`/schedule-weeks/${scheduleWeekId}/supplemental-sessions`, payload)),
   assignClassCoach: (classSessionId: string, coachId: string) => unwrap<BackendClassSession>(api.put(`/class-sessions/${classSessionId}/coach`, { coachId })),
   unassignClassCoach: (classSessionId: string) => unwrap<BackendClassSession>(api.delete(`/class-sessions/${classSessionId}/coach`)),
   publishSchedule: (scheduleWeekId: string, idempotencyKey: string) => unwrap<{ scheduleWeekId: string; status: string; publishedAt: string; sessionCount: number; assignedBookingCount: number }>(api.post(`/schedule-weeks/${scheduleWeekId}/publish`, undefined, { headers: { 'Idempotency-Key': idempotencyKey } })),

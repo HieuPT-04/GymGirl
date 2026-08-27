@@ -3,6 +3,7 @@ package com.gymgirl.backend.schedule.controller;
 import com.gymgirl.backend.common.api.ApiResponse;
 import com.gymgirl.backend.schedule.dto.request.AssignCoachRequest;
 import com.gymgirl.backend.schedule.dto.request.CreateClassSessionsRequest;
+import com.gymgirl.backend.schedule.dto.request.CreateSupplementalClassSessionRequest;
 import com.gymgirl.backend.schedule.dto.response.ClassSessionResponse;
 import com.gymgirl.backend.schedule.dto.response.PublishScheduleResponse;
 import com.gymgirl.backend.schedule.service.ClassSchedulingService;
@@ -46,6 +47,23 @@ public class ClassSchedulingController {
         return ApiResponse.created(
                 "Mở lớp thành công",
                 classSchedulingService.createSessions(
+                        actorId(jwt),
+                        scheduleWeekId,
+                        request
+                )
+        );
+    }
+
+    @PostMapping("/schedule-weeks/{scheduleWeekId}/supplemental-sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<ClassSessionResponse> createSupplementalSession(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID scheduleWeekId,
+            @Valid @RequestBody CreateSupplementalClassSessionRequest request
+    ) {
+        return ApiResponse.created(
+                "Mở lớp bổ sung thành công",
+                classSchedulingService.createSupplementalSession(
                         actorId(jwt),
                         scheduleWeekId,
                         request

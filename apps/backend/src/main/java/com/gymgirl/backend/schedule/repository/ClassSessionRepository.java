@@ -65,6 +65,12 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
             Instant startsAt
     );
 
+    long countByCoachIdAndStartsAtGreaterThanEqualAndStartsAtLessThan(
+            UUID coachId,
+            Instant startsAt,
+            Instant endsAt
+    );
+
     @Query(value = """
             SELECT
                 slot.starts_at AS startsAt,

@@ -109,6 +109,10 @@ public enum ErrorCode {
     CLASS_SESSION_REOPEN_NOT_ALLOWED("Chỉ lớp đã đóng mới được mở lại", HttpStatus.CONFLICT),
     CLASS_CLOSURE_RECORD_NOT_FOUND("Không tìm thấy dữ liệu lần đóng lớp", HttpStatus.NOT_FOUND),
     CLASS_SESSION_ASSESSMENT_ALREADY_CREATED("Không thể mở lại lớp sau khi đã tạo đánh giá cuối", HttpStatus.CONFLICT),
+    SUPPLEMENTAL_CLASS_WEEK_NOT_OPEN("Chỉ được mở lớp bổ sung cho tuần đã công bố hoặc đang diễn ra", HttpStatus.CONFLICT),
+    SUPPLEMENTAL_CLASS_SLOT_STARTED("Chỉ được mở lớp bổ sung trước giờ bắt đầu ca", HttpStatus.CONFLICT),
+    SUPPLEMENTAL_CLASS_PLAN_INVALID("Gói tập của lớp bổ sung không hợp lệ", HttpStatus.BAD_REQUEST),
+    COACH_DAILY_CLASS_LIMIT_REACHED("PT đã đạt số lớp tối đa trong ngày", HttpStatus.CONFLICT),
 
     // Final assessment errors
     FINAL_ASSESSMENT_NOT_FOUND("Không tìm thấy đánh giá cuối", HttpStatus.NOT_FOUND),

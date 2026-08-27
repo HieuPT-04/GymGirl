@@ -50,6 +50,7 @@ type AdminStoreValue = {
   assignCoach: (date: string, startTime: string, coachId: string, packageType: PackageType) => Promise<boolean>;
   removeAssignment: (id: string) => Promise<void>;
   reopenClassSession: (id: string, reason: string) => Promise<boolean>;
+  createSupplementalClass: (scheduleWeekId: string, input: { date: string; startTime: string; coachId: string; packageType: PackageType; reason: string }) => Promise<string | null>;
   publishSchedule: () => Promise<boolean>;
   assignAssessmentCoach: (id: string, coachId: string) => Promise<boolean>;
   approveAssessment: (id: string) => Promise<boolean>;
@@ -722,6 +723,38 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const createSupplementalClass = async (
+    scheduleWeekId: string,
+    input: { date: string; startTime: string; coachId: string; packageType: PackageType; reason: string },
+  ) => {
+    if (!input.reason.trim()) {
+      toast.error('Lý do mở lớp bổ sung là bắt buộc');
+      return null;
+    }
+    try {
+      const session = await backend.createSupplementalClass(scheduleWeekId, {
+        startsAt: slotInstant(input.date, input.startTime),
+        planCode: planCodeFromPackageType(input.packageType),
+        planCapacity: packageMeta[input.packageType].capacity,
+        coachId: input.coachId,
+        reason: input.reason.trim(),
+      });
+      const refreshed = await backend.scheduleOperations(scheduleWeekId);
+      if (scheduleWeekId === activeScheduleWeekId) {
+        applyOperations(refreshed);
+      }
+      const nextView = scheduleWeekViewFromApi(refreshed);
+      setScheduleWeekViews((items) => items.map((item) =>
+        item.id === scheduleWeekId ? nextView : item));
+      log('Mở lớp bổ sung', session.id, `${input.date} · ${input.startTime} · ${packageMeta[input.packageType].shortName}`);
+      toast.success('Đã mở lớp bổ sung và thông báo cho PT');
+      return session.id;
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+      return null;
+    }
+  };
+
   const approveAssessment = async (id: string) => {
     const assessment = assessments.find((item) => item.id === id);
     const assessedPackage = packages.find((item) => item.id === assessment?.packageId);
@@ -791,7 +824,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unreadNotificationCount = notifications.filter((item) => !item.readAt).length;
-  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
+  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#faf7f5] p-5">

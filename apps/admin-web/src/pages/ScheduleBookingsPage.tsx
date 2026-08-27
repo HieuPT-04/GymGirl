@@ -1,19 +1,22 @@
-import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, RotateCcw, Users } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { AlertCircle, CalendarDays, CalendarPlus2, CalendarRange, CheckCircle2, ChevronRight, RotateCcw, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
-import { Input, SearchInput } from '../components/ui/FormField';
+import { Field, Input, SearchInput, Select, Textarea } from '../components/ui/FormField';
 import { Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
-import { packageMeta } from '../types/admin';
+import { packageMeta, timeSlots, type PackageType } from '../types/admin';
+import { isCoachAvailable } from '../utils/scheduling';
 import { formatOperationDate, formatOperationWeekRange } from '../utils/week';
 
 const bookingTone = (status: string) => status === 'COMPLETED' || status === 'CHECKED_IN' ? 'success' : status === 'CANCELLED' || status === 'NO_SHOW' ? 'warning' : 'berry';
 const sessionLabel = { SCHEDULED: 'Sắp diễn ra', IN_PROGRESS: 'Đang diễn ra', CLOSED: 'Đã chốt', REOPENED: 'Đã mở lại', CANCELLED: 'Đã hủy' } as const;
+const packageTypes = Object.keys(packageMeta) as PackageType[];
 
 export function ScheduleBookingsPage() {
-  const { customers, coaches, scheduleWeekViews, reopenClassSession } = useAdminStore();
+  const { customers, coaches, scheduleRequests, scheduleWeekViews, reopenClassSession, createSupplementalClass } = useAdminStore();
   const [searchParams] = useSearchParams();
   const requestedDate = searchParams.get('date');
   const requestedSession = searchParams.get('session');
@@ -35,6 +38,12 @@ export function ScheduleBookingsPage() {
   const [selectedSessionId, setSelectedSessionId] = useState(requestedSession ?? firstSession?.id ?? '');
   const [search, setSearch] = useState('');
   const [reason, setReason] = useState('Admin điều chỉnh theo xác nhận tại quầy');
+  const [supplementalOpen, setSupplementalOpen] = useState(false);
+  const [supplementalSlot, setSupplementalSlot] = useState('09:00');
+  const [supplementalType, setSupplementalType] = useState<PackageType>('GROUP_1_5');
+  const [supplementalCoachId, setSupplementalCoachId] = useState('');
+  const [supplementalReason, setSupplementalReason] = useState('Mở thêm lớp theo nhu cầu vận hành');
+  const [supplementalBusy, setSupplementalBusy] = useState(false);
 
   const daySessions = assignments.filter((item) => item.date === selectedDate).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const selectedSession = daySessions.find((item) => item.id === selectedSessionId) ?? daySessions[0];
@@ -45,6 +54,12 @@ export function ScheduleBookingsPage() {
   const selectedCoach = coaches.find((item) => item.id === selectedSession?.coachId);
   const resolvedCount = members.filter((item) => ['CHECKED_IN', 'NO_SHOW', 'COMPLETED'].includes(item.status)).length;
   const totalUnassigned = bookings.filter((item) => item.status === 'REGISTERED').length;
+  const supplementalStartsAt = new Date(`${selectedDate}T${supplementalSlot}:00+07:00`);
+  const supplementalSlotIsFuture = !Number.isNaN(supplementalStartsAt.getTime()) && supplementalStartsAt.getTime() > Date.now();
+  const supplementalCoaches = coaches.filter((coach) => isCoachAvailable(coach, scheduleRequests, selectedDate, supplementalSlot)
+    && !assignments.some((item) => item.date === selectedDate && item.startTime === supplementalSlot && item.coachId === coach.id)
+    && assignments.filter((item) => item.date === selectedDate && item.coachId === coach.id).length < coach.maxSlotsPerDay);
+  const canOpenSupplemental = selectedWeek?.status === 'PUBLISHED' || selectedWeek?.status === 'IN_PROGRESS';
   useEffect(() => {
     if (requestedWeek && requestedWeek.id !== selectedWeekId) {
       setSelectedWeekId(requestedWeek.id);
@@ -85,11 +100,79 @@ export function ScheduleBookingsPage() {
     setSearch('');
   };
 
+  const openSupplementalDialog = () => {
+    const firstFutureSlot = timeSlots.find((item) => new Date(`${selectedDate}T${item}:00+07:00`).getTime() > Date.now());
+    setSupplementalSlot(firstFutureSlot ?? timeSlots[0] ?? '09:00');
+    setSupplementalCoachId('');
+    setSupplementalOpen(true);
+  };
+
+  const submitSupplementalClass = async () => {
+    if (!selectedWeek || !supplementalCoachId || !supplementalSlotIsFuture || !supplementalReason.trim()) return;
+    setSupplementalBusy(true);
+    const id = await createSupplementalClass(selectedWeek.id, {
+      date: selectedDate,
+      startTime: supplementalSlot,
+      coachId: supplementalCoachId,
+      packageType: supplementalType,
+      reason: supplementalReason,
+    });
+    setSupplementalBusy(false);
+    if (id) {
+      setSelectedSessionId(id);
+      setSupplementalOpen(false);
+    }
+  };
+
   return <div className="space-y-4">
     <Surface className="flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
       <div><p className="text-[10px] font-extrabold tracking-[.18em] text-brand-500">LỊCH & BOOKING · {formatOperationWeekRange(operationWeek)}</p><h2 className="mt-1 text-2xl font-extrabold tracking-[-.04em]">Quản lý lớp theo từng ngày</h2><p className="mt-1 text-xs text-[#81757a]">Chọn ngày, mở một lớp và xử lý đúng danh sách khách của lớp đó.</p></div>
-      <div className="flex flex-wrap items-center gap-2"><StatusBadge tone={scheduleStatus === 'PUBLISHED' ? 'success' : 'warning'}>{scheduleStatus === 'PUBLISHED' ? 'Đã công bố' : 'Lịch đang nháp'}</StatusBadge><span className="rounded-xl bg-[#f5efec] px-3 py-2 text-[11px] font-bold text-[#776a6f]">{assignments.length} lớp · {bookings.length} booking</span></div>
+      <div className="flex flex-wrap items-center gap-2"><StatusBadge tone={scheduleStatus === 'PUBLISHED' ? 'success' : 'warning'}>{scheduleStatus === 'PUBLISHED' ? 'Đã công bố' : 'Lịch đang nháp'}</StatusBadge><span className="rounded-xl bg-[#f5efec] px-3 py-2 text-[11px] font-bold text-[#776a6f]">{assignments.length} lớp · {bookings.length} booking</span>{canOpenSupplemental && <Button variant="secondary" onClick={openSupplementalDialog}><CalendarPlus2 size={15} /> Mở lớp bổ sung</Button>}</div>
     </Surface>
+
+    <Dialog.Root open={supplementalOpen} onOpenChange={setSupplementalOpen}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-[#e5dad5] bg-white p-6 shadow-2xl focus:outline-none">
+          <Dialog.Close aria-label="Đóng" className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl text-[#776a6f] transition hover:bg-brand-50 hover:text-brand-500"><X size={17} /></Dialog.Close>
+          <p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỚP BỔ SUNG · {formatOperationDate(selectedDate)}</p>
+          <Dialog.Title className="mt-1.5 text-xl font-extrabold">Mở thêm lớp đã công bố</Dialog.Title>
+          <Dialog.Description className="mt-2 max-w-md text-xs leading-5 text-[#887b80]">Lớp được công bố ngay, thông báo cho PT và tự nhận booking đang chờ phù hợp nếu có.</Dialog.Description>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <Field label="Khung giờ">
+              <Select value={supplementalSlot} onChange={(event) => { setSupplementalSlot(event.target.value); setSupplementalCoachId(''); }}>
+                {timeSlots.map((item) => <option key={item} value={item}>{item}–{String(Number(item.slice(0, 2)) + 1).padStart(2, '0')}:00</option>)}
+              </Select>
+            </Field>
+            <Field label="Loại gói">
+              <Select value={supplementalType} onChange={(event) => setSupplementalType(event.target.value as PackageType)}>
+                {packageTypes.map((item) => <option key={item} value={item}>{packageMeta[item].name}</option>)}
+              </Select>
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="PT phụ trách" hint={supplementalSlotIsFuture ? `${supplementalCoaches.length} PT phù hợp với ca này` : 'Ca đã qua hoặc đang diễn ra'}>
+                <Select value={supplementalCoachId} onChange={(event) => setSupplementalCoachId(event.target.value)} disabled={!supplementalSlotIsFuture}>
+                  <option value="">Chọn PT</option>
+                  {supplementalCoaches.map((coach) => <option key={coach.id} value={coach.id}>PT {coach.name} · {coach.employment === 'FULL_TIME' ? 'Full-time' : 'Part-time'}</option>)}
+                </Select>
+              </Field>
+            </div>
+            <div className="sm:col-span-2">
+              <Field label="Lý do mở lớp">
+                <Textarea value={supplementalReason} onChange={(event) => setSupplementalReason(event.target.value)} maxLength={500} />
+              </Field>
+            </div>
+          </div>
+
+          {!supplementalSlotIsFuture && <p className="mt-4 rounded-xl bg-[#fff1ed] px-3 py-2 text-xs font-semibold text-[#a85140]">Chỉ được mở lớp có giờ bắt đầu trong tương lai.</p>}
+          <div className="mt-6 flex justify-end gap-2">
+            <Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close>
+            <Button disabled={supplementalBusy || !supplementalCoachId || !supplementalSlotIsFuture || !supplementalReason.trim()} onClick={() => void submitSupplementalClass()}>{supplementalBusy ? 'Đang mở lớp…' : 'Mở và công bố lớp'}</Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
 
     {scheduleWeekViews.length > 1 && <Surface className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
       <span className="inline-flex items-center gap-2 px-1 text-[11px] font-extrabold text-[#6f6267]"><CalendarDays size={15} /> Chọn tuần</span>

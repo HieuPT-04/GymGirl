@@ -12,4 +12,6 @@ public interface PackagePlanRepository extends JpaRepository<PackagePlan, UUID> 
     List<PackagePlan> findAllByStatusOrderByDisplayOrderAsc(PackagePlanStatus status);
 
     Optional<PackagePlan> findByIdAndStatus(UUID id, PackagePlanStatus status);
+
+    Optional<PackagePlan> findByCodeAndStatus(String code, PackagePlanStatus status);
 }

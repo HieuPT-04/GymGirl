@@ -4,21 +4,33 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.booking.entity.Booking;
+import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingDemandRow;
 import com.gymgirl.backend.booking.repository.BookingRepository;
+import com.gymgirl.backend.catalog.model.PackagePlanStatus;
+import com.gymgirl.backend.catalog.repository.PackagePlanRepository;
+import com.gymgirl.backend.coach.entity.Coach;
+import com.gymgirl.backend.coach.model.EmploymentType;
 import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.config.properties.BookingProperties;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.dto.request.CreateClassSessionsRequest;
+import com.gymgirl.backend.schedule.dto.request.CreateSupplementalClassSessionRequest;
 import com.gymgirl.backend.schedule.dto.response.ClassSessionResponse;
 import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.schedule.entity.ScheduleWeek;
+import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.model.ScheduleWeekStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,11 +46,146 @@ public class ClassSchedulingService {
     private final ClassSessionRepository classSessionRepository;
     private final BookingRepository bookingRepository;
     private final CoachRepository coachRepository;
+    private final CustomerRepository customerRepository;
+    private final PackagePlanRepository packagePlanRepository;
     private final AccessControlService accessControlService;
     private final AuditLogService auditLogService;
+    private final UserNotificationService notificationService;
     private final ScheduleWeekLifecycle lifecycle;
+    private final BookingProperties bookingProperties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+
+    @Transactional
+    public ClassSessionResponse createSupplementalSession(
+            UUID actorId,
+            UUID scheduleWeekId,
+            CreateSupplementalClassSessionRequest request
+    ) {
+        Instant now = clock.instant();
+        ScheduleWeek week = scheduleWeekRepository.findByIdForUpdate(scheduleWeekId)
+                .orElseThrow(() -> new AppException(ErrorCode.SCHEDULE_WEEK_NOT_FOUND));
+        accessControlService.requireAdminBranchAccess(actorId, week.getBranchId());
+        week.synchronize(lifecycle.resolve(week.getWeekStart(), week.getStatus(), now), now);
+        if (week.getStatus() != ScheduleWeekStatus.PUBLISHED
+                && week.getStatus() != ScheduleWeekStatus.IN_PROGRESS) {
+            throw new AppException(ErrorCode.SUPPLEMENTAL_CLASS_WEEK_NOT_OPEN);
+        }
+        requireSlotInWeek(week, request.startsAt());
+        validateSupplementalSlot(request.startsAt(), now);
+
+        String planCode = request.planCode().trim();
+        var plan = packagePlanRepository
+                .findByCodeAndStatus(planCode, PackagePlanStatus.ACTIVE)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.SUPPLEMENTAL_CLASS_PLAN_INVALID
+                ));
+        if (plan.getCapacity() != request.planCapacity()) {
+            throw new AppException(ErrorCode.SUPPLEMENTAL_CLASS_PLAN_INVALID);
+        }
+
+        Coach coach = coachRepository.findById(request.coachId())
+                .orElseThrow(() -> new AppException(ErrorCode.COACH_NOT_FOUND));
+        Instant endsAt = request.startsAt().plus(1, ChronoUnit.HOURS);
+        if (!coachRepository.isAvailableForSlot(
+                coach.getId(),
+                week.getBranchId(),
+                request.startsAt(),
+                endsAt
+        ) || classSessionRepository
+                .existsByCoachIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThan(
+                        coach.getId(),
+                        EnumSet.of(
+                                ClassSessionStatus.DRAFT,
+                                ClassSessionStatus.PUBLISHED,
+                                ClassSessionStatus.IN_PROGRESS
+                        ),
+                        endsAt,
+                        request.startsAt()
+                )) {
+            throw new AppException(ErrorCode.COACH_SLOT_UNAVAILABLE);
+        }
+
+        Instant dayStartsAt = request.startsAt()
+                .atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toLocalDate()
+                .atStartOfDay(ScheduleWeekLifecycle.BUSINESS_ZONE)
+                .toInstant();
+        long dailyLimit = coach.getEmploymentType() == EmploymentType.FULL_TIME ? 8 : 5;
+        if (classSessionRepository
+                .countByCoachIdAndStartsAtGreaterThanEqualAndStartsAtLessThan(
+                        coach.getId(),
+                        dayStartsAt,
+                        dayStartsAt.plus(1, ChronoUnit.DAYS)
+                ) >= dailyLimit) {
+            throw new AppException(ErrorCode.COACH_DAILY_CLASS_LIMIT_REACHED);
+        }
+
+        ClassSession session = new ClassSession(
+                UUID.randomUUID(),
+                week,
+                planCode,
+                request.planCapacity(),
+                request.startsAt(),
+                now
+        );
+        session.assignCoach(coach.getId(), now);
+        session.publish(now);
+        classSessionRepository.save(session);
+
+        List<Booking> assignedBookings = bookingRepository
+                .findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusOrderByCreatedAtAsc(
+                        week.getId(),
+                        request.startsAt(),
+                        planCode,
+                        request.planCapacity(),
+                        BookingStatus.REGISTERED
+                )
+                .stream()
+                .limit(request.planCapacity())
+                .toList();
+        assignedBookings.forEach(booking -> booking.assignTo(session.getId(), now));
+
+        notificationService.create(
+                coach.getUserAccount().getId(),
+                week.getBranchId(),
+                "SUPPLEMENTAL_CLASS_ASSIGNED",
+                "Bạn có lớp bổ sung mới",
+                "Admin đã phân bạn phụ trách một lớp bổ sung.",
+                "ClassSession",
+                session.getId().toString()
+        );
+        assignedBookings.forEach(booking -> customerRepository
+                .findUserAccountIdByCustomerId(booking.getCustomerId())
+                .ifPresent(userAccountId -> notificationService.create(
+                        userAccountId,
+                        week.getBranchId(),
+                        "BOOKING_ASSIGNED_TO_SUPPLEMENTAL_CLASS",
+                        "Lịch tập đã được xác nhận",
+                        "Phòng gym đã mở thêm lớp và phân PT cho buổi tập của bạn.",
+                        "Booking",
+                        booking.getId().toString()
+                )));
+
+        auditLogService.append(new AuditEvent(
+                actorId,
+                week.getBranchId(),
+                "SUPPLEMENTAL_CLASS_SESSION_CREATED",
+                "ClassSession",
+                session.getId().toString(),
+                null,
+                objectMapper.valueToTree(Map.of(
+                        "scheduleWeekId", week.getId().toString(),
+                        "startsAt", request.startsAt(),
+                        "planCode", planCode,
+                        "capacity", request.planCapacity(),
+                        "coachId", coach.getId().toString(),
+                        "assignedBookingCount", assignedBookings.size()
+                )),
+                request.reason().trim()
+        ));
+        return response(session);
+    }
 
     @Transactional
     public List<ClassSessionResponse> createSessions(
@@ -216,6 +363,22 @@ public class ClassSchedulingService {
         if (startsAt.isBefore(weekStart)
                 || endsAt.isAfter(weekEnd)) {
             throw new AppException(ErrorCode.CLASS_SESSION_OUTSIDE_WEEK);
+        }
+    }
+
+    private void validateSupplementalSlot(Instant startsAt, Instant now) {
+        if (!startsAt.isAfter(now)) {
+            throw new AppException(ErrorCode.SUPPLEMENTAL_CLASS_SLOT_STARTED);
+        }
+        var local = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
+        if (local.getMinute() != 0
+                || local.getSecond() != 0
+                || local.getNano() != 0
+                || local.toLocalTime().isBefore(bookingProperties.openingStart())
+                || local.toLocalTime().plusHours(1).isAfter(
+                        bookingProperties.openingEnd()
+                )) {
+            throw new AppException(ErrorCode.BOOKING_SLOT_INVALID_TIME);
         }
     }
 
