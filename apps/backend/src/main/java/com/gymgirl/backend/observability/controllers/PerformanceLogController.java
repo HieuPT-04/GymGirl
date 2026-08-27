@@ -22,11 +22,13 @@ public class PerformanceLogController {
     @GetMapping
     public ApiResponse<Page<PerformanceLog>> getSlowMethods(
             @RequestParam(defaultValue = "500") long minDurationMs,
+            @RequestParam(required = false) String severity,
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable
     ) {
         return ApiResponse.success(
-                performanceLogService.getSlowMethods(minDurationMs, pageable)
+                performanceLogService.getSlowMethods(minDurationMs, severity, search, pageable)
         );
     }
 

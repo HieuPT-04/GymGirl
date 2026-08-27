@@ -46,12 +46,17 @@ public class PerformanceLogService {
     @Transactional(readOnly = true)
     public Page<PerformanceLog> getSlowMethods(
             long minDurationMs,
+            String severity,
+            String search,
             Pageable pageable
     ) {
-        return repository.findByDurationMsGreaterThanEqual(
-                minDurationMs,
-                pageable
-        );
+        String normalizedSeverity = severity == null || severity.isBlank() || "ALL".equalsIgnoreCase(severity)
+                ? null
+                : severity.trim().toUpperCase();
+        String normalizedSearch = search == null || search.isBlank()
+                ? null
+                : search.trim();
+        return repository.search(minDurationMs, normalizedSeverity, normalizedSearch, pageable);
     }
 
     @Transactional(readOnly = true)

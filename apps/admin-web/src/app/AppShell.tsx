@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SearchInput } from '../components/ui/FormField';
 import { backend } from '../services/api';
@@ -12,6 +12,7 @@ import { uniqueScheduleBookings } from '../utils/scheduleViews';
 import { currentBusinessDate } from '../utils/week';
 
 const ADMIN_CHAT_UNREAD_EVENT = 'women-gym-admin-chat-unread-count';
+const SIDEBAR_SEEN_COUNTS_KEY = 'women-gym-admin-sidebar-seen-counts';
 
 const groups = [
   { label: 'TỔNG QUAN', items: [{ to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard }] },
@@ -26,9 +27,29 @@ const titles: Record<string, string> = {
 
 function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => void; onLogout: () => Promise<void>; chatUnreadCount: number }) {
   const { scheduleRequests, coachChangeRequests, bookings, assignments, assessments, unreadNotificationCount } = useAdminStore();
+  const location = useLocation();
+  const [seenCounts, setSeenCounts] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem(SIDEBAR_SEEN_COUNTS_KEY) ?? '{}') as Record<string, number>;
+    } catch {
+      return {};
+    }
+  });
   const demandKeys = [...new Set(bookings.filter((item) => item.status !== 'CANCELLED').map((item) => `${item.date}|${item.startTime}|${item.packageType}`))];
   const missingCoaches = demandKeys.reduce((sum, key) => { const [date, startTime, type] = key.split('|') as [string, string, PackageType]; const demand = bookings.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type && item.status !== 'CANCELLED').length; const required = getRequiredCoachCount(demand, type); const assigned = assignments.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type).length; return sum + Math.max(0, required - assigned); }, 0);
-  const counts: Record<string, number> = { '/assessments': assessments.filter((item) => item.status !== 'APPROVED').length, '/pt-schedules': scheduleRequests.filter((item) => item.status === 'PENDING').length + coachChangeRequests.filter((item) => item.status === 'PENDING').length, '/demand': missingCoaches, '/assignments': bookings.filter((item) => item.status === 'REGISTERED').length, '/notifications': unreadNotificationCount, '/chat': chatUnreadCount };
+  const rawCounts = useMemo<Record<string, number>>(() => ({ '/assessments': assessments.filter((item) => item.status !== 'APPROVED').length, '/pt-schedules': scheduleRequests.filter((item) => item.status === 'PENDING').length + coachChangeRequests.filter((item) => item.status === 'PENDING').length, '/demand': missingCoaches, '/assignments': bookings.filter((item) => item.status === 'REGISTERED').length, '/notifications': unreadNotificationCount, '/chat': chatUnreadCount }), [assessments, scheduleRequests, coachChangeRequests, missingCoaches, bookings, unreadNotificationCount, chatUnreadCount]);
+  const counts = useMemo<Record<string, number>>(() => Object.fromEntries(Object.entries(rawCounts).map(([path, count]) => [path, Math.max(0, count - (seenCounts[path] ?? 0))])), [rawCounts, seenCounts]);
+
+  useEffect(() => {
+    const currentCount = rawCounts[location.pathname];
+    if (!currentCount) return;
+    setSeenCounts((current) => {
+      if ((current[location.pathname] ?? 0) >= currentCount) return current;
+      const next = { ...current, [location.pathname]: currentCount };
+      window.localStorage.setItem(SIDEBAR_SEEN_COUNTS_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, [location.pathname, rawCounts]);
   return <>
     <div className="flex items-center gap-3 px-2">
       <span className="grid size-11 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-[#df3f73] to-[#9f1948] text-lg font-extrabold shadow-[0_12px_30px_rgba(189,36,88,.34)] ring-4 ring-white/[.035]">W</span>

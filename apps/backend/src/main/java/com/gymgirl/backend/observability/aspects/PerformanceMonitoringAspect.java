@@ -33,7 +33,8 @@ public class PerformanceMonitoringAspect {
      */
     @Around(
         "execution(* com.gymgirl.backend..services..*(..))" +
-        " && !within(com.gymgirl.backend.observability.services.PerformanceLogService)"
+        " && !within(com.gymgirl.backend.observability.services.PerformanceLogService)" +
+        " && !within(com.gymgirl.backend.errorLog.services.ErrorLogService)"
     )
     public Object monitorPerformance(ProceedingJoinPoint joinPoint) throws Throwable {
         long start = System.nanoTime();

@@ -143,6 +143,10 @@ public class ErrorLogService {
     }
 
     private void createAdminNotifications(ErrorLog log) {
+        if (log.getStatusCode() == null || log.getStatusCode() < 500) {
+            return;
+        }
+
         String exceptionName = shortException(log.getExceptionType());
         String method = log.getRequestMethod() == null ? "N/A" : log.getRequestMethod();
         String path = log.getRequestPath() == null ? "N/A" : log.getRequestPath();

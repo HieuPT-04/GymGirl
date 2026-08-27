@@ -21,16 +21,16 @@ public class MessageController {
     @GetMapping("/{roomId}")
     public ApiResponse<?> getMessages(
             @PathVariable UUID roomId,
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size,
             @RequestParam(required = false) UUID userId
     ) {
         if (page != null || size != null || userId != null) {
             Page<Message> messages = messageService.getMessagesPage(
                     roomId,
                     userId,
-                    page == null ? 0 : page,
-                    size == null ? 30 : size
+                    parseNonNegativeInt(page, 0),
+                    parseNonNegativeInt(size, 30)
             );
             return ApiResponse.success(messages);
         }
@@ -46,5 +46,17 @@ public class MessageController {
                 "Gửi tin nhắn thành công",
                 messageService.sendMessage(roomId, request.getSenderId(), request.getContent())
         );
+    }
+
+    private int parseNonNegativeInt(String value, int fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(value);
+            return Math.max(0, parsed);
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
     }
 }

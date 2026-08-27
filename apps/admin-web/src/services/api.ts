@@ -217,6 +217,8 @@ export type BackendPerformanceLogParams = {
   size?: number;
   sort?: string;
   minDurationMs?: number;
+  severity?: string;
+  search?: string;
 };
 
 export type BackendNotification = {
@@ -441,7 +443,13 @@ export const backend = {
   messages: (roomId: string) =>
     unwrap<BackendMessage[]>(api.get(`/messages/${roomId}`)),
   messagesPage: (roomId: string, userId: string, page: number, size: number) =>
-    unwrap<BackendPage<BackendMessage>>(api.get(`/messages/${roomId}`, { params: { userId, page, size } })),
+    unwrap<BackendPage<BackendMessage>>(api.get(`/messages/${roomId}`, {
+      params: {
+        userId,
+        page: Number.isFinite(page) ? page : 0,
+        size: Number.isFinite(size) ? size : 30,
+      },
+    })),
   sendMessage: (roomId: string, senderId: string, content: string) =>
     unwrap<BackendMessage>(api.post(`/messages/${roomId}`, { senderId, content })),
   markRoomRead: (roomId: string, userId: string) =>
@@ -520,7 +528,7 @@ export const backend = {
     unwrap<BackendErrorLogDetail>(api.get(`/admin/error-logs/${id}`)),
   deleteErrorLog: (id: string) =>
     unwrap<void>(api.delete(`/admin/error-logs/${id}`)),
-  /** GET /admin/performance-logs?minDurationMs=N&page=P&size=S&sort=createdAt,desc */
+  /** GET /admin/performance-logs?minDurationMs=N&severity=S&search=Q&page=P&size=S&sort=createdAt,desc */
   performanceLogs: (params: BackendPerformanceLogParams) =>
     unwrap<BackendPage<BackendPerformanceLog>>(
       api.get('/admin/performance-logs', { params }),

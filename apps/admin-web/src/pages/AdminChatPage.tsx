@@ -96,7 +96,7 @@ function usePaginatedMessages(roomId: string | null, userId: string) {
         if (requestKeyRef.current !== requestKey) return;
         setMessages(orderMessagesAsc(page.content));
         setHasMore(!page.last);
-        nextPageRef.current = page.number + 1;
+        nextPageRef.current = 1;
       })
       .catch((error) => {
         if (requestKeyRef.current === requestKey) toast.error(apiErrorMessage(error));
@@ -109,7 +109,7 @@ function usePaginatedMessages(roomId: string | null, userId: string) {
   const loadOlder = useCallback(async () => {
     if (!roomId || !userId || loadingOlderRef.current || !hasMoreRef.current) return false;
     const requestKey = requestKeyRef.current;
-    const pageToLoad = nextPageRef.current;
+    const pageToLoad = Number.isFinite(nextPageRef.current) ? nextPageRef.current : 1;
     loadingOlderRef.current = true;
     setLoadingOlder(true);
     try {
@@ -122,7 +122,7 @@ function usePaginatedMessages(roomId: string | null, userId: string) {
         return orderMessagesAsc([...byId.values()]);
       });
       setHasMore(!page.last);
-      nextPageRef.current = page.number + 1;
+      nextPageRef.current = pageToLoad + 1;
       return older.length > 0;
     } catch (error) {
       if (requestKeyRef.current === requestKey) toast.error(apiErrorMessage(error));

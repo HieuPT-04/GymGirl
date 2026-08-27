@@ -532,25 +532,24 @@ function PerformanceLogPanel() {
   const hasFetched = useRef(false);
 
   // Reset page when filters change
-  useEffect(() => setPage(0), [minDurationMs, severity, sort]);
+  useEffect(() => setPage(0), [minDurationMs, severity, sort, search]);
 
   const params = useMemo(() => ({
     page,
     size: PAGE_SIZE,
     sort,
-  }), [page, sort]);
+    search: search.trim() || undefined,
+  }), [page, sort, search]);
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      let result: BackendPage<BackendPerformanceLog>;
-      if (severity !== 'ALL') {
-        // Severity endpoint doesn't accept minDurationMs — client-side filter applied below
-        result = await backend.performanceLogsBySeverity(severity, params);
-      } else {
-        result = await backend.performanceLogs({ ...params, minDurationMs });
-      }
+      const result = await backend.performanceLogs({
+        ...params,
+        minDurationMs,
+        severity: severity === 'ALL' ? undefined : severity,
+      });
       setData(result);
     } catch (requestError) {
       setError(apiErrorMessage(requestError));
@@ -565,17 +564,7 @@ function PerformanceLogPanel() {
     void load();
   }, [params, minDurationMs, severity]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Client-side search filter (backend has no search endpoint for performance logs)
-  const rows = useMemo(() => {
-    const all = data?.content ?? [];
-    if (!search.trim()) return all;
-    const q = search.trim().toLowerCase();
-    return all.filter(
-      (item) =>
-        item.className.toLowerCase().includes(q) ||
-        item.methodName.toLowerCase().includes(q),
-    );
-  }, [data, search]);
+  const rows = data?.content ?? [];
 
   // Summary computed only from current page — not system-wide
   const summary = useMemo(() => {
@@ -601,10 +590,8 @@ function PerformanceLogPanel() {
           <Select
             value={String(minDurationMs)}
             onChange={(event) => {
-              setSeverity('ALL');
               setMinDurationMs(Number(event.target.value));
             }}
-            disabled={severity !== 'ALL'}
           >
             {DURATION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -643,13 +630,6 @@ function PerformanceLogPanel() {
             ))}
           </div>
         ) : null}
-
-        {/* Severity disabled note */}
-        {severity !== 'ALL' && (
-          <p className="border-b bg-[#fff7e8] px-4 py-2 text-[11px] text-[#9a5a12]">
-            Khi lọc theo mức độ, bộ lọc thời gian bị tắt (API severity không nhận minDurationMs).
-          </p>
-        )}
 
         {error ? (
           <div className="grid min-h-52 place-items-center p-8 text-center">
