@@ -49,6 +49,7 @@ import {
 import { ProgressScreen } from "./src/screens/ProgressScreen";
 import { RoleSelectScreen } from "./src/screens/RoleSelectScreen";
 import { OtpLoginScreen } from "./src/screens/OtpLoginScreen";
+import { HpFitnessBackgroundLayout } from "./src/components/HpFitnessBackgroundLayout";
 import { ScheduleScreen } from "./src/screens/ScheduleScreen";
 import {
   AuthSession,
@@ -1258,7 +1259,13 @@ function AppContent() {
       <View style={styles.appFrame}>
         <View style={styles.ambientOne} />
         <View style={styles.ambientTwo} />
-        <View style={styles.content}>{renderScreen()}</View>
+        <View style={styles.content}>
+          {isEntryFlowVisible ? (
+            <HpFitnessBackgroundLayout>{renderScreen()}</HpFitnessBackgroundLayout>
+          ) : (
+            renderScreen()
+          )}
+        </View>
 
         {role ? (
           <View style={styles.tabBar}>

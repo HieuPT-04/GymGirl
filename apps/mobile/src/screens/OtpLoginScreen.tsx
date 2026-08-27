@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -16,8 +15,6 @@ import { PressScale } from '../components/Primitives';
 import { backendRoleFor, type MobileRole } from '../domain/roles';
 import { AuthSession, backend, mobileDeviceId } from '../services/backendApi';
 import { colors, fonts } from '../theme';
-
-const loginBackground = require('../../assets/images/otp-login-background.png');
 
 const roleLabel: Record<MobileRole, string> = {
   customer: 'Khách hàng',
@@ -68,7 +65,7 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
   const resendSeconds = resendAvailableAt
     ? Math.max(0, Math.ceil((new Date(resendAvailableAt).getTime() - now) / 1000))
     : 0;
-  const cardTopSpacing = Math.max(208, Math.min(height * 0.255, 246));
+  const cardTopSpacing = Math.max(172, Math.min(height * 0.215, 210));
 
   useEffect(() => {
     if (!challengeId || resendSeconds <= 0) return;
@@ -131,8 +128,7 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
   };
 
   return (
-    <ImageBackground source={loginBackground} resizeMode="cover" style={styles.background} imageStyle={styles.backgroundImage}>
-      <KeyboardAvoidingView style={styles.keyboardView} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={styles.keyboardView} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView
           bounces={false}
           keyboardShouldPersistTaps="handled"
@@ -205,14 +201,11 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
             </PressScale>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </ImageBackground>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1, width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#FFF9F5' },
-  backgroundImage: { width: '100%', height: '100%' },
   keyboardView: { flex: 1 },
   scrollContent: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 72 },
   card: {

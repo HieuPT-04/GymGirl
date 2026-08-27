@@ -1,8 +1,6 @@
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { fonts } from '../theme';
-
-const roleBackground = require('../../assets/images/role-select-background.png');
 
 const palette = {
   rose: '#D94A70',
@@ -34,8 +32,14 @@ function CustomerCardBackground() {
 
 export function RoleSelectScreen({ onSelect }: { onSelect: (role: 'customer' | 'pt') => void }) {
   return (
-    <ImageBackground source={roleBackground} resizeMode="cover" style={styles.background} imageStyle={styles.backgroundImage}>
-      <View style={styles.screen}>
+    <View style={styles.screen}>
+      <View style={styles.headingBlock}>
+        <Text style={styles.heading}>
+          Chọn <Text style={styles.headingAccent}>vai trò</Text>
+        </Text>
+        <Text style={styles.subtitle}>Vui lòng chọn vai trò để tiếp tục</Text>
+        <View style={styles.headingLine} />
+      </View>
         <View style={styles.options}>
           <Pressable
             accessibilityRole="button"
@@ -74,22 +78,47 @@ export function RoleSelectScreen({ onSelect }: { onSelect: (role: 'customer' | '
             </View>
           </Pressable>
         </View>
-      </View>
-    </ImageBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    backgroundColor: '#FFF9F5',
-  },
-  backgroundImage: {
-    width: '100%',
-    height: '100%',
-  },
   screen: {
     flex: 1,
+  },
+  headingBlock: {
+    position: 'absolute',
+    top: '31.5%',
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+    transform: [{ translateY: -36 }],
+  },
+  heading: {
+    color: palette.ink,
+    fontFamily: fonts.bold,
+    fontSize: 38,
+    lineHeight: 46,
+    letterSpacing: -1.3,
+    textAlign: 'center',
+  },
+  headingAccent: {
+    color: palette.roseDeep,
+  },
+  subtitle: {
+    marginTop: 9,
+    color: '#777270',
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  headingLine: {
+    width: 38,
+    height: 3,
+    borderRadius: 2,
+    marginTop: 15,
+    backgroundColor: '#E83E6F',
   },
   options: {
     position: 'absolute',
@@ -97,6 +126,7 @@ const styles = StyleSheet.create({
     left: 24,
     right: 24,
     gap: 18,
+    transform: [{ translateY: -36 }],
   },
   optionCard: {
     width: '100%',
