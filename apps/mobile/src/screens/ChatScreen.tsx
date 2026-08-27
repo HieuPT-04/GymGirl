@@ -358,7 +358,7 @@ function ChatPanel({
   return (
     <KeyboardAvoidingView
       style={styles.chatPanelWrap}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={0}
     >
       {/* Chat header */}
@@ -391,8 +391,13 @@ function ChatPanel({
           ref={flatRef}
           data={messages}
           keyExtractor={(item) => item.id}
+          style={styles.msgListWrap}
           contentContainerStyle={styles.msgList}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          onContentSizeChange={() => flatRef.current?.scrollToEnd({ animated: true })}
+          onLayout={() => flatRef.current?.scrollToEnd({ animated: false })}
           renderItem={({ item }) => {
             const mine = item.senderId === currentUserId;
             const attachments = attachmentsByMessageId[item.id] ?? [];
@@ -485,6 +490,7 @@ function ChatPanel({
           style={styles.composerInput}
           multiline
           returnKeyType="send"
+          onFocus={() => setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 80)}
           onSubmitEditing={() => void onSend()}
         />
         <Pressable
@@ -1269,7 +1275,8 @@ const styles = StyleSheet.create({
   },
 
   msgLoader: { flex: 1, alignItems: "center", justifyContent: "center" },
-  msgList: { padding: 14, gap: 10, paddingBottom: 12 },
+  msgListWrap: { flex: 1 },
+  msgList: { flexGrow: 1, padding: 14, gap: 10, paddingBottom: 16 },
 
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 7 },
   msgRowMine: { flexDirection: "row-reverse" },
