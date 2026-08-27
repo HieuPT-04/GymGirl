@@ -8,6 +8,8 @@ public record PackagePlanResponse(
         String name,
         long priceVnd,
         int capacity,
-        int totalSessions
+        int totalSessions,
+        int displayOrder,
+        String status
 ) {
 }

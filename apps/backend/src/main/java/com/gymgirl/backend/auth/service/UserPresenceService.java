@@ -21,6 +21,11 @@ public class UserPresenceService {
         return new UserPresenceResponse(userId, true, now);
     }
 
+    public UserPresenceResponse offline(UUID userId) {
+        lastSeenByUserId.remove(userId);
+        return new UserPresenceResponse(userId, false, null);
+    }
+
     public UserPresenceResponse get(UUID userId) {
         Instant lastSeenAt = lastSeenByUserId.get(userId);
         boolean online = lastSeenAt != null &&

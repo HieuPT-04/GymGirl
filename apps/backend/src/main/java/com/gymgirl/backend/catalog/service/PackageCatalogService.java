@@ -1,5 +1,7 @@
 package com.gymgirl.backend.catalog.service;
 
+import com.gymgirl.backend.catalog.dto.request.UpsertPackagePlanRequest;
+import com.gymgirl.backend.catalog.entity.PackagePlan;
 import com.gymgirl.backend.catalog.dto.response.PackagePlanResponse;
 import com.gymgirl.backend.catalog.mapper.PackagePlanMapper;
 import com.gymgirl.backend.catalog.model.PackagePlanStatus;
@@ -34,5 +36,62 @@ public class PackageCatalogService {
                 .findByIdAndStatus(packagePlanId, PackagePlanStatus.ACTIVE)
                 .map(packagePlanMapper::toResponse)
                 .orElseThrow(() -> new AppException(ErrorCode.PACKAGE_PLAN_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public List<PackagePlanResponse> listAllForAdmin() {
+        return packagePlanRepository.findAllByOrderByDisplayOrderAsc()
+                .stream()
+                .map(packagePlanMapper::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public PackagePlanResponse create(UpsertPackagePlanRequest request) {
+        String code = normalizeCode(request.code());
+        if (packagePlanRepository.existsByCode(code)) {
+            throw new AppException(ErrorCode.PACKAGE_PLAN_CODE_ALREADY_EXISTS);
+        }
+        PackagePlan plan = new PackagePlan(
+                code,
+                request.name().trim(),
+                request.priceVnd(),
+                request.capacity(),
+                request.totalSessions(),
+                request.displayOrder(),
+                request.active() ? PackagePlanStatus.ACTIVE : PackagePlanStatus.INACTIVE
+        );
+        return packagePlanMapper.toResponse(packagePlanRepository.save(plan));
+    }
+
+    @Transactional
+    public PackagePlanResponse update(UUID packagePlanId, UpsertPackagePlanRequest request) {
+        PackagePlan plan = packagePlanRepository.findById(packagePlanId)
+                .orElseThrow(() -> new AppException(ErrorCode.PACKAGE_PLAN_NOT_FOUND));
+        String code = normalizeCode(request.code());
+        if (packagePlanRepository.existsByCodeAndIdNot(code, packagePlanId)) {
+            throw new AppException(ErrorCode.PACKAGE_PLAN_CODE_ALREADY_EXISTS);
+        }
+        plan.update(
+                code,
+                request.name().trim(),
+                request.priceVnd(),
+                request.capacity(),
+                request.totalSessions(),
+                request.displayOrder(),
+                request.active() ? PackagePlanStatus.ACTIVE : PackagePlanStatus.INACTIVE
+        );
+        return packagePlanMapper.toResponse(plan);
+    }
+
+    @Transactional
+    public void deactivate(UUID packagePlanId) {
+        PackagePlan plan = packagePlanRepository.findById(packagePlanId)
+                .orElseThrow(() -> new AppException(ErrorCode.PACKAGE_PLAN_NOT_FOUND));
+        plan.deactivate();
+    }
+
+    private String normalizeCode(String code) {
+        return code.trim().toUpperCase();
     }
 }

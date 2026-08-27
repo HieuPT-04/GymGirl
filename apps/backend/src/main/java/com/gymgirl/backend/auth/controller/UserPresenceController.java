@@ -27,6 +27,13 @@ public class UserPresenceController {
         return ApiResponse.success(userPresenceService.heartbeat(UUID.fromString(jwt.getSubject())));
     }
 
+    @PostMapping("/offline")
+    public ApiResponse<UserPresenceResponse> offline(
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ApiResponse.success(userPresenceService.offline(UUID.fromString(jwt.getSubject())));
+    }
+
     @GetMapping("/{userId}")
     public ApiResponse<UserPresenceResponse> get(@PathVariable UUID userId) {
         return ApiResponse.success(userPresenceService.get(userId));

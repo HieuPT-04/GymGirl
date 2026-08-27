@@ -39,6 +39,7 @@ public enum ErrorCode {
 
     // Package and membership errors
     PACKAGE_PLAN_NOT_FOUND("Không tìm thấy gói tập", HttpStatus.NOT_FOUND),
+    PACKAGE_PLAN_CODE_ALREADY_EXISTS("Mã gói tập đã tồn tại", HttpStatus.CONFLICT),
     CUSTOMER_PACKAGE_NOT_FOUND("Không tìm thấy gói của khách hàng", HttpStatus.NOT_FOUND),
     CUSTOMER_ACTIVE_PACKAGE_NOT_FOUND("Khách hàng không có gói đang hoạt động", HttpStatus.CONFLICT),
     CUSTOMER_PACKAGE_ALREADY_ACTIVE("Khách hàng đã có gói hiện hành", HttpStatus.CONFLICT),

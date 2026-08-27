@@ -221,6 +221,26 @@ export type BackendPerformanceLogParams = {
   search?: string;
 };
 
+export type BackendPackagePlan = {
+  id: string;
+  code: string;
+  name: string;
+  priceVnd: number;
+  capacity: number;
+  totalSessions: number;
+  displayOrder?: number;
+  status?: 'ACTIVE' | 'INACTIVE' | string;
+};
+export type BackendPackagePlanInput = {
+  code: string;
+  name: string;
+  priceVnd: number;
+  capacity: number;
+  totalSessions: number;
+  displayOrder: number;
+  active: boolean;
+};
+
 export type BackendNotification = {
   id: string;
   type: string;
@@ -492,7 +512,14 @@ export const backend = {
     ),
   createCustomerPackage: (customerId: string, idempotencyKey: string, payload: { packagePlanId: string; amountVnd: number; paymentMethod: 'CASH' | 'BANK_TRANSFER'; paymentReference?: string; initialMeasurement: Record<string, number | null>; goal: { note: string } }) =>
     unwrap<BackendCustomerPackage>(api.post(`/customers/${customerId}/packages`, payload, { headers: { 'Idempotency-Key': idempotencyKey } })),
-  packagePlans: () => unwrap<unknown>(api.get('/package-plans')),
+  packagePlans: () => unwrap<BackendPackagePlan[]>(api.get('/package-plans')),
+  adminPackagePlans: () => unwrap<BackendPackagePlan[]>(api.get('/package-plans/admin')),
+  createPackagePlan: (input: BackendPackagePlanInput) =>
+    unwrap<BackendPackagePlan>(api.post('/package-plans/admin', input)),
+  updatePackagePlan: (id: string, input: BackendPackagePlanInput) =>
+    unwrap<BackendPackagePlan>(api.put(`/package-plans/admin/${id}`, input)),
+  deletePackagePlan: (id: string) =>
+    unwrap<void>(api.delete(`/package-plans/admin/${id}`)),
   coaches: (branchId: string) => unwrap<BackendCoach[]>(api.get('/coaches', { params: { branchId } })),
   createCoach: (payload: { branchId: string; phone: string; fullName: string; employmentType: 'FULL_TIME' | 'PART_TIME' }) =>
     unwrap<BackendCoach>(api.post('/coaches', payload)),

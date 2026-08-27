@@ -49,4 +49,50 @@ public class PackagePlan {
 
     @Column(name = "updated_at", nullable = false)
     Instant updatedAt;
+
+    public PackagePlan(
+            String code,
+            String name,
+            long priceVnd,
+            int capacity,
+            int totalSessions,
+            int displayOrder,
+            PackagePlanStatus status
+    ) {
+        Instant now = Instant.now();
+        this.id = UUID.randomUUID();
+        this.code = code;
+        this.name = name;
+        this.priceVnd = priceVnd;
+        this.capacity = capacity;
+        this.totalSessions = totalSessions;
+        this.displayOrder = displayOrder;
+        this.status = status;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public void update(
+            String code,
+            String name,
+            long priceVnd,
+            int capacity,
+            int totalSessions,
+            int displayOrder,
+            PackagePlanStatus status
+    ) {
+        this.code = code;
+        this.name = name;
+        this.priceVnd = priceVnd;
+        this.capacity = capacity;
+        this.totalSessions = totalSessions;
+        this.displayOrder = displayOrder;
+        this.status = status;
+        this.updatedAt = Instant.now();
+    }
+
+    public void deactivate() {
+        this.status = PackagePlanStatus.INACTIVE;
+        this.updatedAt = Instant.now();
+    }
 }
