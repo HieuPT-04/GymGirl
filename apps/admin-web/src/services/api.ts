@@ -440,6 +440,8 @@ export const backend = {
     unwrap<BackendRoomMember[]>(api.get(`/rooms/${roomId}/members`)),
   messages: (roomId: string) =>
     unwrap<BackendMessage[]>(api.get(`/messages/${roomId}`)),
+  messagesPage: (roomId: string, userId: string, page: number, size: number) =>
+    unwrap<BackendPage<BackendMessage>>(api.get(`/messages/${roomId}`, { params: { userId, page, size } })),
   sendMessage: (roomId: string, senderId: string, content: string) =>
     unwrap<BackendMessage>(api.post(`/messages/${roomId}`, { senderId, content })),
   markRoomRead: (roomId: string, userId: string) =>

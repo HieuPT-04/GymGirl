@@ -6,6 +6,9 @@ import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.room.repositories.RoomMemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -104,5 +107,39 @@ public class MessageService {
     public List<Message> getMessages(UUID roomId) {
         return messageRepository
                 .findByRoomIdOrderByCreatedAtAsc(roomId);
+    }
+
+    public Page<Message> getMessagesPage(
+            UUID roomId,
+            UUID userId,
+            int page,
+            int size
+    ) {
+        if (userId == null) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+
+        boolean isMember =
+                roomMemberRepository.existsByRoomIdAndUserId(
+                        roomId,
+                        userId
+                );
+
+        if (!isMember) {
+            throw new AppException(ErrorCode.ROOM_MEMBER_REQUIRED);
+        }
+
+        int normalizedPage = Math.max(0, page);
+        int normalizedSize = Math.min(Math.max(1, size), 50);
+        PageRequest pageable = PageRequest.of(
+                normalizedPage,
+                normalizedSize,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("id")
+                )
+        );
+
+        return messageRepository.findByRoomId(roomId, pageable);
     }
 }

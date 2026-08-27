@@ -1,5 +1,5 @@
 import { MessageCircle, RefreshCw, Send } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/Button';
 import { SearchInput } from '../components/ui/FormField';
@@ -8,6 +8,7 @@ import { apiErrorMessage, backend, type BackendMessage, type BackendRoom, type B
 import { createAdminInboxRealtimeClient, createAdminRoomRealtimeClient, type ChatMessageEvent } from '../services/chatRealtime';
 
 const ADMIN_CHAT_UNREAD_EVENT = 'women-gym-admin-chat-unread-count';
+const MESSAGE_PAGE_SIZE = 30;
 
 function formatTime(value?: string | null) {
   if (!value) return '';
@@ -51,13 +52,194 @@ function dedupeDirectRooms(
   return sortRooms([...byKey.values()]);
 }
 
+function orderMessagesAsc(messages: BackendMessage[]) {
+  return [...messages].sort((left, right) => {
+    const byTime = (left.createdAt ?? '').localeCompare(right.createdAt ?? '');
+    return byTime !== 0 ? byTime : left.id.localeCompare(right.id);
+  });
+}
+
+function usePaginatedMessages(roomId: string | null, userId: string) {
+  const [messages, setMessages] = useState<BackendMessage[]>([]);
+  const [loadingInitial, setLoadingInitial] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const nextPageRef = useRef(1);
+  const requestKeyRef = useRef(0);
+  const loadingOlderRef = useRef(false);
+  const hasMoreRef = useRef(true);
+
+  useEffect(() => {
+    loadingOlderRef.current = loadingOlder;
+  }, [loadingOlder]);
+
+  useEffect(() => {
+    hasMoreRef.current = hasMore;
+  }, [hasMore]);
+
+  useEffect(() => {
+    const requestKey = requestKeyRef.current + 1;
+    requestKeyRef.current = requestKey;
+    nextPageRef.current = 1;
+    setMessages([]);
+    setHasMore(true);
+    setLoadingOlder(false);
+
+    if (!roomId || !userId) {
+      setLoadingInitial(false);
+      return;
+    }
+
+    setLoadingInitial(true);
+    void backend.messagesPage(roomId, userId, 0, MESSAGE_PAGE_SIZE)
+      .then((page) => {
+        if (requestKeyRef.current !== requestKey) return;
+        setMessages(orderMessagesAsc(page.content));
+        setHasMore(!page.last);
+        nextPageRef.current = page.number + 1;
+      })
+      .catch((error) => {
+        if (requestKeyRef.current === requestKey) toast.error(apiErrorMessage(error));
+      })
+      .finally(() => {
+        if (requestKeyRef.current === requestKey) setLoadingInitial(false);
+      });
+  }, [roomId, userId]);
+
+  const loadOlder = useCallback(async () => {
+    if (!roomId || !userId || loadingOlderRef.current || !hasMoreRef.current) return false;
+    const requestKey = requestKeyRef.current;
+    const pageToLoad = nextPageRef.current;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const page = await backend.messagesPage(roomId, userId, pageToLoad, MESSAGE_PAGE_SIZE);
+      if (requestKeyRef.current !== requestKey) return false;
+      const older = orderMessagesAsc(page.content);
+      setMessages((current) => {
+        const byId = new Map(current.map((message) => [message.id, message]));
+        older.forEach((message) => byId.set(message.id, message));
+        return orderMessagesAsc([...byId.values()]);
+      });
+      setHasMore(!page.last);
+      nextPageRef.current = page.number + 1;
+      return older.length > 0;
+    } catch (error) {
+      if (requestKeyRef.current === requestKey) toast.error(apiErrorMessage(error));
+      return false;
+    } finally {
+      if (requestKeyRef.current === requestKey) {
+        loadingOlderRef.current = false;
+        setLoadingOlder(false);
+      }
+    }
+  }, [roomId, userId]);
+
+  const appendMessage = useCallback((message: BackendMessage) => {
+    setMessages((current) => {
+      const byId = new Map(current.map((item) => [item.id, item]));
+      byId.set(message.id, message);
+      return orderMessagesAsc([...byId.values()]);
+    });
+  }, []);
+
+  return {
+    appendMessage,
+    hasMore,
+    loadOlder,
+    loadingInitial,
+    loadingOlder,
+    messages,
+  };
+}
+
+function MessageList({
+  hasMore,
+  listEndRef,
+  loadingInitial,
+  loadingOlder,
+  messages,
+  meId,
+  onReachTop,
+  onScrollBottom,
+  roomId,
+  scrollContainerRef,
+}: {
+  hasMore: boolean;
+  listEndRef: RefObject<HTMLDivElement | null>;
+  loadingInitial: boolean;
+  loadingOlder: boolean;
+  messages: BackendMessage[];
+  meId: string;
+  onReachTop: () => Promise<boolean>;
+  onScrollBottom: () => void;
+  roomId: string;
+  scrollContainerRef: RefObject<HTMLDivElement | null>;
+}) {
+  const preservingRef = useRef(false);
+  const lastInitialScrollRoomRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!loadingInitial && messages.length > 0 && lastInitialScrollRoomRef.current !== roomId) {
+      lastInitialScrollRoomRef.current = roomId;
+      requestAnimationFrame(() => {
+        listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      });
+    }
+  }, [listEndRef, loadingInitial, messages.length, roomId]);
+
+  const handleScroll = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (distanceFromBottom < 50) onScrollBottom();
+
+    if (container.scrollTop > 100 || loadingOlder || !hasMore || preservingRef.current) return;
+
+    const previousScrollHeight = container.scrollHeight;
+    const previousScrollTop = container.scrollTop;
+    preservingRef.current = true;
+    void onReachTop().then((loaded) => {
+      requestAnimationFrame(() => {
+        const nextContainer = scrollContainerRef.current;
+        if (nextContainer && loaded) {
+          nextContainer.scrollTop = nextContainer.scrollHeight - previousScrollHeight + previousScrollTop;
+        }
+        preservingRef.current = false;
+      });
+    });
+  };
+
+  return (
+    <div
+      className="flex-1 overflow-x-hidden overflow-y-auto space-y-3 p-5"
+      ref={scrollContainerRef}
+      onScroll={handleScroll}
+    >
+      {loadingOlder ? <p className="text-center text-[11px] font-semibold text-[#8b7e83]">Đang tải tin nhắn cũ...</p> : null}
+      {!hasMore && !loadingInitial ? <p className="text-center text-[11px] font-semibold text-[#b09fa6]">— Bắt đầu cuộc trò chuyện —</p> : null}
+      {loadingInitial ? <p className="p-5 text-center text-sm font-semibold text-[#817479]">Đang tải tin nhắn...</p> : null}
+      {!loadingInitial && messages.map((message) => {
+        const mine = message.senderId === meId;
+        return <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`} key={message.id}>
+          <div className={`max-w-[76%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${mine ? 'bg-brand-500 text-white' : 'border border-[#eadfd9] bg-white text-[#2d2025]'}`}>
+            <p className="whitespace-pre-wrap break-words leading-6">{message.content}</p>
+            <small className={`mt-1 block text-[10px] ${mine ? 'text-white/70' : 'text-[#9a8d92]'}`}>{formatTime(message.createdAt)}</small>
+          </div>
+        </div>;
+      })}
+      <div ref={listEndRef} />
+    </div>
+  );
+}
+
 export function AdminChatPage() {
   const [meId, setMeId] = useState('');
   const [rooms, setRooms] = useState<BackendRoom[]>([]);
   const [membersByRoomId, setMembersByRoomId] = useState<Record<string, BackendRoomMember[]>>({});
   const [usersById, setUsersById] = useState<Record<string, BackendUserSummary>>({});
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<BackendMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -65,6 +247,14 @@ export function AdminChatPage() {
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [showNewMsgButton, setShowNewMsgButton] = useState(false);
+  const {
+    appendMessage,
+    hasMore,
+    loadOlder,
+    loadingInitial,
+    loadingOlder,
+    messages,
+  } = usePaginatedMessages(selectedRoomId, meId);
 
   const selectedRoom = rooms.find((room) => room.id === selectedRoomId) ?? null;
   const selectedPeer = useMemo(() => {
@@ -82,14 +272,6 @@ export function AdminChatPage() {
       return haystack.includes(keyword);
     });
   }, [membersByRoomId, meId, rooms, search, usersById]);
-
-  const mergeMessage = (message: BackendMessage) => {
-    setMessages((items) => {
-      const exists = items.some((item) => item.id === message.id);
-      return (exists ? items.map((item) => item.id === message.id ? message : item) : [...items, message])
-        .sort((left, right) => (left.createdAt ?? '').localeCompare(right.createdAt ?? ''));
-    });
-  };
 
   const scrollToBottom = (behavior: 'smooth' | 'auto' = 'smooth') => {
     listEndRef.current?.scrollIntoView({ behavior, block: 'end' });
@@ -123,7 +305,7 @@ export function AdminChatPage() {
         shouldAutoScroll = distanceFromBottom < 120 || event.userId === meId;
       }
       
-      mergeMessage({
+      appendMessage({
         id: event.messageId,
         roomId: event.roomId,
         senderId: event.userId ?? '',
@@ -157,8 +339,8 @@ export function AdminChatPage() {
       const visibleRooms = dedupeDirectRooms(nextRooms, nextMembersByRoomId, me.id);
       const roomsWithPreviews = await Promise.all(visibleRooms.map(async (room) => {
         if (room.lastMessage) return room;
-        const roomMessages = await backend.messages(room.id);
-        const latest = roomMessages.at(-1);
+        const latestPage = await backend.messagesPage(room.id, me.id, 0, 1);
+        const latest = latestPage.content[0];
         return latest ? {
           ...room,
           lastMessage: latest.content,
@@ -197,17 +379,12 @@ export function AdminChatPage() {
 
   useEffect(() => {
     if (!selectedRoomId || !meId) {
-      setMessages([]);
       setShowNewMsgButton(false);
       return;
     }
     let disposed = false;
-    void Promise.all([
-      backend.messages(selectedRoomId),
-      backend.markRoomRead(selectedRoomId, meId),
-    ]).then(([nextMessages]) => {
+    void backend.markRoomRead(selectedRoomId, meId).then(() => {
       if (disposed) return;
-      setMessages(nextMessages);
       setRooms((items) => items.map((room) => room.id === selectedRoomId ? { ...room, unreadCount: 0 } : room));
       setTimeout(() => scrollToBottom('auto'), 50);
     }).catch((error) => toast.error(apiErrorMessage(error)));
@@ -224,15 +401,6 @@ export function AdminChatPage() {
     };
   }, [meId, selectedRoomId]);
 
-  // Handle manual scroll to hide new msg button if user scrolled to bottom
-  const handleScroll = () => {
-    if (!scrollContainerRef.current) return;
-    const { scrollHeight, scrollTop, clientHeight } = scrollContainerRef.current;
-    if (scrollHeight - scrollTop - clientHeight < 50) {
-      setShowNewMsgButton(false);
-    }
-  };
-
   const send = async () => {
     if (!selectedRoomId || !meId || !draft.trim()) return;
     const content = draft.trim();
@@ -240,7 +408,7 @@ export function AdminChatPage() {
     setTimeout(() => scrollToBottom(), 50);
     try {
       const saved = await backend.sendMessage(selectedRoomId, meId, content);
-      mergeMessage(saved);
+      appendMessage(saved);
       setRooms((items) => sortRooms(items.map((room) => room.id === selectedRoomId ? {
         ...room,
         lastMessage: saved.content,
@@ -307,22 +475,18 @@ export function AdminChatPage() {
             <div className="min-w-0"><strong className="block truncate">{selectedPeer?.displayName ?? selectedRoom.name ?? 'Hội thoại'}</strong><small className="text-[#8b7e83]">{selectedPeer?.phone ?? selectedRoom.type}</small></div>
           </header>
           
-          <div 
-            className="flex-1 overflow-x-hidden overflow-y-auto space-y-3 p-5"
-            ref={scrollContainerRef}
-            onScroll={handleScroll}
-          >
-            {messages.map((message) => {
-              const mine = message.senderId === meId;
-              return <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`} key={message.id}>
-                <div className={`max-w-[76%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${mine ? 'bg-brand-500 text-white' : 'border border-[#eadfd9] bg-white text-[#2d2025]'}`}>
-                  <p className="whitespace-pre-wrap break-words leading-6">{message.content}</p>
-                  <small className={`mt-1 block text-[10px] ${mine ? 'text-white/70' : 'text-[#9a8d92]'}`}>{formatTime(message.createdAt)}</small>
-                </div>
-              </div>;
-            })}
-            <div ref={listEndRef} />
-          </div>
+          <MessageList
+            hasMore={hasMore}
+            listEndRef={listEndRef}
+            loadingInitial={loadingInitial}
+            loadingOlder={loadingOlder}
+            messages={messages}
+            meId={meId}
+            onReachTop={loadOlder}
+            onScrollBottom={() => setShowNewMsgButton(false)}
+            roomId={selectedRoom.id}
+            scrollContainerRef={scrollContainerRef}
+          />
           
           {/* Floating new message button */}
           {showNewMsgButton && (
