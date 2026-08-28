@@ -51,6 +51,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             BookingStatus status
     );
 
+    boolean existsByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusAndClassSessionIdIsNull(
+            UUID scheduleWeekId,
+            Instant startsAt,
+            String planCode,
+            int planCapacity,
+            BookingStatus status
+    );
+
     @Query("""
             select count(booking)
             from Booking booking

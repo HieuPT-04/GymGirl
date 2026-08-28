@@ -20,6 +20,7 @@ import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import java.time.Clock;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -97,7 +98,11 @@ public class BranchService {
                 .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
-        operationSettings.applyDefaultOpeningHours(
+        LocalTime openingStart = operationSettings.effectiveOpeningStart(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        LocalTime openingEnd = operationSettings.effectiveOpeningEnd(
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
@@ -106,8 +111,8 @@ public class BranchService {
                 branch.getName(),
                 branch.getPhone(),
                 branch.getAddress(),
-                operationSettings.getOpeningStart(),
-                operationSettings.getOpeningEnd(),
+                openingStart,
+                openingEnd,
                 bookingProperties.lockMinutes(),
                 false,
                 operationSettings.isPublishAnytime(),
@@ -124,13 +129,6 @@ public class BranchService {
             UpdateBranchOperationSettingsRequest request
     ) {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
-        if (request.openingStart() == null
-                || request.openingEnd() == null
-                || !request.openingStart().isBefore(request.openingEnd())
-                || request.openingStart().getMinute() != 0
-                || request.openingEnd().getMinute() != 0) {
-            throw new AppException(ErrorCode.INVALID_REQUEST);
-        }
         if (!request.publishAnytime()
                 && (request.publishDayOffset() == null
                 || request.publishStartTime() == null
@@ -147,9 +145,22 @@ public class BranchService {
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
+        boolean validOpeningHours = isValidOpeningHours(request.openingStart(), request.openingEnd());
+        LocalTime openingStart = validOpeningHours
+                ? request.openingStart()
+                : operationSettings.effectiveOpeningStart(
+                        bookingProperties.openingStart(),
+                        bookingProperties.openingEnd()
+                );
+        LocalTime openingEnd = validOpeningHours
+                ? request.openingEnd()
+                : operationSettings.effectiveOpeningEnd(
+                        bookingProperties.openingStart(),
+                        bookingProperties.openingEnd()
+                );
         operationSettings.updateOpeningHours(
-                request.openingStart(),
-                request.openingEnd(),
+                openingStart,
+                openingEnd,
                 clock.instant()
         );
         operationSettings.updatePublishWindow(
@@ -166,4 +177,17 @@ public class BranchService {
     private String normalizeOptional(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
+
+    private boolean isValidOpeningHours(LocalTime openingStart, LocalTime openingEnd) {
+        return openingStart != null
+                && openingEnd != null
+                && openingStart.isBefore(openingEnd)
+                && openingStart.getMinute() == 0
+                && openingStart.getSecond() == 0
+                && openingStart.getNano() == 0
+                && openingEnd.getMinute() == 0
+                && openingEnd.getSecond() == 0
+                && openingEnd.getNano() == 0;
+    }
+
 }

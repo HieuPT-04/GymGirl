@@ -1,5 +1,5 @@
 import type { BackendBooking, BackendCoachClass, BackendScheduleSlot } from "../types/api";
-import type { HistoryBooking, ScheduleBooking, TrainingSlot } from "../data";
+import type { HistoryBooking, ScheduleBooking, TrainingSlot, WeekDay } from "../data";
 import { vietnamDateParts, vietnamTime, vietnamWeekday } from "../utils/dateTime";
 
 export const packageTypeFromApi = (planCode: string): TrainingSlot["packageType"] => {
@@ -102,6 +102,45 @@ export const slotFromApi = (
   };
 };
 
+export const fillMissingBookingSlots = (
+  slots: TrainingSlot[],
+  days: WeekDay[],
+  planCode: string,
+): TrainingSlot[] => {
+  const total = capacityFromPlanCode(planCode);
+  const hours = Array.from(
+    new Set(slots.map((slot) => Number(slot.time.slice(0, 2))).filter(Number.isFinite)),
+  ).sort((left, right) => left - right);
+  const effectiveHours = hours.length
+    ? hours
+    : Array.from({ length: 17 }, (_, index) => index + 5);
+  const slotKeys = new Set(slots.map((slot) => `${slot.fullDate}|${slot.time}`));
+  const fallbackSlots = days.flatMap((day) =>
+    effectiveHours
+      .filter((hour) => !slotKeys.has(`${day.fullDate}|${String(hour).padStart(2, "0")}:00`))
+      .map((hour) => {
+        const time = `${String(hour).padStart(2, "0")}:00`;
+        const [date, month, year] = day.fullDate.split(".");
+        const startsAt = `${year}-${month}-${date}T${time}:00+07:00`;
+        return {
+          id: startsAt,
+          fullDate: day.fullDate,
+          time,
+          endTime: `${String(hour + 1).padStart(2, "0")}:00`,
+          available: total,
+          total,
+          status: "available" as const,
+          note: "Đang nhận đăng ký",
+          packageType: packageTypeFromApi(planCode),
+          bookingStatus: undefined,
+        };
+      }),
+  );
+  return [...slots, ...fallbackSlots].sort((left, right) =>
+    `${left.fullDate}|${left.time}`.localeCompare(`${right.fullDate}|${right.time}`),
+  );
+};
+
 export const historyBookingFromApi = (
   booking: BackendBooking,
   result: string,
@@ -115,4 +154,3 @@ export const historyBookingFromApi = (
     note: "Đồng bộ từ hệ thống",
   };
 };
-

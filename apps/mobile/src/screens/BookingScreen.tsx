@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { FadeUp, PressScale, SegmentedControl } from '../components/Primitives';
+import { FadeUp, PressScale } from '../components/Primitives';
 import { TrainingSlot, weekDays } from '../data';
 import { colors, fonts, radii } from '../theme';
 
@@ -58,7 +58,18 @@ export function BookingScreen({
     return daySlots;
   }, [filter, selectedDayMeta.fullDate, slots]);
 
-  const openSlots = visibleSlots.filter((slot) => ['available', 'busy'].includes(slot.status) && slot.id !== currentSlotId).length;
+  const selectedDayBookedSlot = slots.find((slot) =>
+    slot.fullDate === selectedDayMeta.fullDate && Boolean(slot.bookingStatus)
+  );
+  const bookedDates = useMemo(
+    () => new Set(slots.filter((slot) => slot.bookingStatus).map((slot) => slot.fullDate)),
+    [slots],
+  );
+  const openSlots = visibleSlots.filter((slot) =>
+    ['available', 'busy'].includes(slot.status)
+    && slot.id !== currentSlotId
+    && (!selectedDayBookedSlot || slot.id === selectedDayBookedSlot.id)
+  ).length;
 
   return (
     <View style={styles.screen}>
@@ -69,20 +80,15 @@ export function BookingScreen({
           <Text style={styles.subtitle}>{intent === 'reschedule' ? 'Lịch cũ chỉ được thay thế sau khi khung giờ mới được hệ thống xác nhận.' : `Bạn chỉ chọn ngày và giờ. PT sẽ được phân cho từng buổi sau khi đăng ký. Còn ${availableToBook} lượt có thể đặt.`}</Text>
         </FadeUp>
 
-        <FadeUp delay={70} style={styles.segmentWrap}>
-          <SegmentedControl
-            options={['Tuần này', 'Tuần sau']}
-            value={week}
-            onChange={onWeekChange}
-          />
+        <FadeUp delay={70} style={styles.weekOnlyCard}>
+          <Text style={styles.weekOnlyLabel}>Chỉ nhận đăng ký</Text>
+          <Text style={styles.weekOnlyValue}>Tuần sau</Text>
         </FadeUp>
 
         <FadeUp delay={95} style={styles.bookingNotice}>
           <View style={styles.bookingNoticeDot} />
           <Text style={styles.bookingNoticeText}>
-            {week === 'Tuần sau'
-              ? 'Đăng ký chính: phòng gym đảm bảo điều phối PT cho khung giờ bạn chọn.'
-              : 'Đăng ký bổ sung: chỉ mở khi còn chỗ phù hợp với gói của bạn.'}
+            Đăng ký chính: phòng gym đảm bảo điều phối PT cho khung giờ bạn chọn.
           </Text>
         </FadeUp>
 
@@ -98,6 +104,7 @@ export function BookingScreen({
           >
             {days.map((day) => {
               const active = selectedDay === day.id;
+              const booked = bookedDates.has(day.fullDate);
               return (
                 <PressScale
                   key={day.id}
@@ -106,6 +113,7 @@ export function BookingScreen({
                 >
                   <Text style={[styles.dayLabel, active && styles.dayLabelActive]}>{day.label}</Text>
                   <Text style={[styles.dayDate, active && styles.dayDateActive]}>{day.date}</Text>
+                  {booked ? <View style={[styles.dayBookedBadge, active && styles.dayBookedBadgeActive]}><Text style={[styles.dayBookedText, active && styles.dayBookedTextActive]}>✓</Text></View> : null}
                   {active ? <View style={styles.dayActiveDot} /> : null}
                 </PressScale>
               );
@@ -144,7 +152,9 @@ export function BookingScreen({
           {visibleSlots.map((slot) => {
             const active = selectedSlot?.id === slot.id;
             const isCurrentSlot = slot.id === currentSlotId;
-            const disabled = ['full', 'unavailable'].includes(slot.status) || isCurrentSlot;
+            const isBookedSlot = Boolean(slot.bookingStatus);
+            const disabledByDailyLimit = Boolean(selectedDayBookedSlot && slot.id !== selectedDayBookedSlot.id && intent !== 'reschedule');
+            const disabled = ['full', 'unavailable'].includes(slot.status) || isCurrentSlot || isBookedSlot || disabledByDailyLimit;
             const percentage = (slot.total - slot.available) / slot.total;
             return (
               <PressScale
@@ -155,6 +165,7 @@ export function BookingScreen({
                   styles.slotCard,
                   active && styles.slotCardActive,
                   disabled && styles.slotCardDisabled,
+                  isBookedSlot && styles.slotCardBooked,
                 ]}
               >
                 <View style={styles.timeBlock}>
@@ -162,7 +173,15 @@ export function BookingScreen({
                   <Text style={[styles.slotEnd, disabled && styles.slotTextDisabled]}>đến {slot.endTime}</Text>
                 </View>
                 <View style={styles.slotInfo}>
-                  <Text style={[styles.slotNote, disabled && styles.slotTextDisabled]}>{isCurrentSlot ? 'Lịch hiện tại' : slot.note}</Text>
+                  <Text style={[styles.slotNote, isBookedSlot && styles.slotBookedText, disabled && !isBookedSlot && styles.slotTextDisabled]}>
+                    {isCurrentSlot
+                      ? 'Lịch hiện tại'
+                      : isBookedSlot
+                        ? 'Đã đăng ký ca này'
+                        : disabledByDailyLimit
+                          ? 'Mỗi ngày chỉ được đăng ký 1 ca'
+                          : slot.note}
+                  </Text>
                   <View style={styles.capacityRow}>
                     <View style={styles.capacityTrack}>
                       <View
@@ -176,13 +195,13 @@ export function BookingScreen({
                         ]}
                       />
                     </View>
-                    <Text style={[styles.capacityText, disabled && styles.slotTextDisabled]}>
-                      {isCurrentSlot ? 'Đang giữ' : slot.status === 'unavailable' ? slot.note : slot.status === 'full' ? 'Hết chỗ' : `Còn ${slot.available} chỗ`}
+                    <Text style={[styles.capacityText, isBookedSlot && styles.slotBookedText, disabled && !isBookedSlot && styles.slotTextDisabled]}>
+                      {isBookedSlot ? 'Đã chọn' : isCurrentSlot ? 'Đang giữ' : disabledByDailyLimit ? 'Đã có ca' : slot.status === 'unavailable' ? slot.note : slot.status === 'full' ? 'Hết chỗ' : `Còn ${slot.available} chỗ`}
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.radio, active && styles.radioActive]}>
-                  {active ? <View style={styles.radioCore} /> : null}
+                <View style={[styles.radio, active && styles.radioActive, isBookedSlot && styles.radioBooked]}>
+                  {isBookedSlot ? <Text style={styles.radioBookedText}>✓</Text> : active ? <View style={styles.radioCore} /> : null}
                 </View>
               </PressScale>
             );
@@ -248,8 +267,25 @@ const styles = StyleSheet.create({
     marginTop: 10,
     maxWidth: 320,
   },
-  segmentWrap: {
+  weekOnlyCard: {
     marginTop: 28,
+    minHeight: 58,
+    borderRadius: 18,
+    backgroundColor: colors.berrySoft,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    justifyContent: 'center',
+  },
+  weekOnlyLabel: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  weekOnlyValue: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    marginTop: 2,
   },
   bookingNotice: {
     flexDirection: 'row',
@@ -308,6 +344,29 @@ const styles = StyleSheet.create({
   dayCardActive: {
     backgroundColor: colors.berry,
     borderColor: colors.berry,
+  },
+  dayBookedBadge: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: colors.berrySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayBookedBadgeActive: {
+    backgroundColor: colors.white,
+  },
+  dayBookedText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 9,
+    lineHeight: 11,
+  },
+  dayBookedTextActive: {
+    color: colors.berry,
   },
   dayLabel: {
     color: colors.muted,
@@ -404,6 +463,10 @@ const styles = StyleSheet.create({
     borderColor: colors.berry,
     backgroundColor: '#FFF8FA',
   },
+  slotCardBooked: {
+    borderColor: colors.berry,
+    backgroundColor: colors.berrySoft,
+  },
   slotCardDisabled: {
     opacity: 0.55,
     backgroundColor: colors.surfaceWarm,
@@ -460,6 +523,10 @@ const styles = StyleSheet.create({
   slotTextDisabled: {
     color: colors.muted,
   },
+  slotBookedText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+  },
   radio: {
     width: 22,
     height: 22,
@@ -471,6 +538,16 @@ const styles = StyleSheet.create({
   },
   radioActive: {
     borderColor: colors.berry,
+  },
+  radioBooked: {
+    borderColor: colors.berry,
+    backgroundColor: colors.berry,
+  },
+  radioBookedText: {
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    lineHeight: 14,
   },
   radioCore: {
     width: 12,

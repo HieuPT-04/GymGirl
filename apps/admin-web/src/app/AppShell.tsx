@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, CreditCard, FileClock, HeartHandshake, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BarChart3, Bell, CalendarCheck2, CalendarRange, ClipboardCheck, ClipboardList, CreditCard, FileClock, HeartHandshake, LayoutDashboard, LogOut, Menu, MessageCircle, Package, Settings, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SearchInput } from '../components/ui/FormField';
@@ -13,21 +13,22 @@ import { currentBusinessDate } from '../utils/week';
 
 const ADMIN_CHAT_UNREAD_EVENT = 'women-gym-admin-chat-unread-count';
 const SIDEBAR_SEEN_COUNTS_KEY = 'women-gym-admin-sidebar-seen-counts';
+const PERSISTENT_BADGE_ROUTES = new Set(['/assignments']);
 
 const groups = [
   { label: 'TỔNG QUAN', items: [{ to: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard }] },
   { label: 'KHÁCH & GÓI', items: [{ to: '/customers', label: 'Khách hàng & PT', icon: Users }, { to: '/packages', label: 'Gói tập', icon: Package }, { to: '/payments', label: 'Thanh toán', icon: CreditCard }, { to: '/assessments', label: 'Đánh giá cuối gói', icon: ClipboardCheck }] },
-  { label: 'LỊCH & ĐIỀU PHỐI', items: [{ to: '/pt-schedules', label: 'Lịch PT đăng ký', icon: CalendarCheck2 }, { to: '/demand', label: 'Nhu cầu tuần sau', icon: BarChart3 }, { to: '/assignments', label: 'Xếp lịch PT', icon: Sparkles }, { to: '/schedule', label: 'Lịch và booking', icon: CalendarRange }] },
+  { label: 'LỊCH & ĐIỀU PHỐI', items: [{ to: '/pt-schedules', label: 'Lịch PT đăng ký', icon: CalendarCheck2 }, { to: '/orders', label: 'Quản lý đơn', icon: ClipboardList }, { to: '/assignments', label: 'Xếp lịch PT', icon: Sparkles }, { to: '/schedule', label: 'Lịch và booking', icon: CalendarRange }] },
   { label: 'CRM', items: [{ to: '/crm/retention', label: 'Giữ chân khách hàng', icon: HeartHandshake }] },
   { label: 'VẬN HÀNH', items: [{ to: '/reports', label: 'Báo cáo', icon: BarChart3 }, { to: '/notifications', label: 'Thông báo', icon: Bell }, { to: '/chat', label: 'Chat', icon: MessageCircle }, { to: '/settings', label: 'Cấu hình', icon: Settings }, { to: '/audit', label: 'Nhật ký hệ thống', icon: FileClock }, { to: '/error-logs', label: 'Nhật ký lỗi', icon: AlertTriangle }] },
 ];
 
 const titles: Record<string, string> = {
-  '/dashboard': 'Tổng quan vận hành', '/customers': 'Khách hàng & PT', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Khách hàng & PT', '/crm/retention': 'CRM · Giữ chân khách hàng', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
+  '/dashboard': 'Tổng quan vận hành', '/customers': 'Khách hàng & PT', '/packages': 'Quản lý gói tập', '/payments': 'Thanh toán', '/assessments': 'Đánh giá cuối gói', '/pt-schedules': 'Lịch PT đăng ký', '/orders': 'Quản lý đơn', '/demand': 'Nhu cầu tuần sau', '/assignments': 'Xếp lịch PT', '/schedule': 'Lịch và booking', '/coaches': 'Khách hàng & PT', '/crm/retention': 'CRM · Giữ chân khách hàng', '/reports': 'Báo cáo vận hành', '/notifications': 'Trung tâm thông báo', '/chat': 'Chat hỗ trợ', '/settings': 'Cấu hình hệ thống', '/audit': 'Nhật ký hệ thống', '/error-logs': 'Nhật ký lỗi hệ thống',
 };
 
 function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => void; onLogout: () => Promise<void>; chatUnreadCount: number }) {
-  const { scheduleRequests, coachChangeRequests, bookings, assignments, assessments, unreadNotificationCount } = useAdminStore();
+  const { scheduleRequests, coachChangeRequests, bookings, assignments, assessments, unreadNotificationCount, operationWeek } = useAdminStore();
   const location = useLocation();
   const [seenCounts, setSeenCounts] = useState<Record<string, number>>(() => {
     try {
@@ -38,8 +39,24 @@ function SidebarContent({ close, onLogout, chatUnreadCount }: { close: () => voi
   });
   const demandKeys = [...new Set(bookings.filter((item) => item.status !== 'CANCELLED').map((item) => `${item.date}|${item.startTime}|${item.packageType}`))];
   const missingCoaches = demandKeys.reduce((sum, key) => { const [date, startTime, type] = key.split('|') as [string, string, PackageType]; const demand = bookings.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type && item.status !== 'CANCELLED').length; const required = getRequiredCoachCount(demand, type); const assigned = assignments.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type).length; return sum + Math.max(0, required - assigned); }, 0);
-  const rawCounts = useMemo<Record<string, number>>(() => ({ '/assessments': assessments.filter((item) => item.status !== 'APPROVED').length, '/pt-schedules': scheduleRequests.filter((item) => item.status === 'PENDING').length + coachChangeRequests.filter((item) => item.status === 'PENDING').length, '/demand': missingCoaches, '/assignments': bookings.filter((item) => item.status === 'REGISTERED').length, '/notifications': unreadNotificationCount, '/chat': chatUnreadCount }), [assessments, scheduleRequests, coachChangeRequests, missingCoaches, bookings, unreadNotificationCount, chatUnreadCount]);
-  const counts = useMemo<Record<string, number>>(() => Object.fromEntries(Object.entries(rawCounts).map(([path, count]) => [path, Math.max(0, count - (seenCounts[path] ?? 0))])), [rawCounts, seenCounts]);
+  const assignmentPendingCount = useMemo(() => {
+    const weekDates = new Set(operationWeek.map((item) => item.date));
+    const groups = new Map<string, { demand: number; capacity: number }>();
+    bookings.filter((item) => item.status === 'REGISTERED' && weekDates.has(item.date)).forEach((booking) => {
+      const key = `${booking.date}|${booking.startTime}|${booking.packageType}`;
+      const current = groups.get(key) ?? { demand: 0, capacity: 0 };
+      current.demand += 1;
+      groups.set(key, current);
+    });
+    assignments.forEach((assignment) => {
+      const key = `${assignment.date}|${assignment.startTime}|${assignment.packageType}`;
+      const current = groups.get(key);
+      if (current) current.capacity += assignment.capacity;
+    });
+    return [...groups.values()].reduce((total, group) => total + Math.max(0, group.demand - group.capacity), 0);
+  }, [bookings, assignments, operationWeek]);
+  const rawCounts = useMemo<Record<string, number>>(() => ({ '/assessments': assessments.filter((item) => item.status !== 'APPROVED').length, '/pt-schedules': scheduleRequests.filter((item) => item.status === 'PENDING').length, '/orders': coachChangeRequests.filter((item) => item.status === 'PENDING').length, '/demand': missingCoaches, '/assignments': assignmentPendingCount, '/notifications': unreadNotificationCount, '/chat': chatUnreadCount }), [assessments, scheduleRequests, coachChangeRequests, missingCoaches, assignmentPendingCount, unreadNotificationCount, chatUnreadCount]);
+  const counts = useMemo<Record<string, number>>(() => Object.fromEntries(Object.entries(rawCounts).map(([path, count]) => [path, PERSISTENT_BADGE_ROUTES.has(path) ? count : Math.max(0, count - (seenCounts[path] ?? 0))])), [rawCounts, seenCounts]);
 
   useEffect(() => {
     const currentCount = rawCounts[location.pathname];

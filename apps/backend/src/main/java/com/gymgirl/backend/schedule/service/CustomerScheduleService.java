@@ -105,20 +105,23 @@ public class CustomerScheduleService {
                         Function.identity()
                 ));
 
-        List<CustomerScheduleSlotResponse> slots =
-                isPublished(scheduleWeek.getStatus())
-                        ? publishedSlots(
-                                scheduleWeek,
-                                customerPackage,
-                                ownBookings,
-                                now
-                        )
-                        : planningSlots(
-                                scheduleWeek,
-                                ownBookings,
-                                now,
-                                customerPackage.getBranchId()
-                        );
+        List<CustomerScheduleSlotResponse> slots;
+        if (isPublished(scheduleWeek.getStatus())) {
+            slots = publishedSlotsWithPlanningFallback(
+                    scheduleWeek,
+                    customerPackage,
+                    ownBookings,
+                    now,
+                    customerPackage.getBranchId()
+            );
+        } else {
+            slots = planningSlots(
+                    scheduleWeek,
+                    ownBookings,
+                    now,
+                    customerPackage.getBranchId()
+            );
+        }
         return new CustomerScheduleResponse(
                 scheduleWeek.getId(),
                 tab,
@@ -136,15 +139,18 @@ public class CustomerScheduleService {
             UUID branchId
     ) {
         boolean bookingOpen =
-                scheduleWeek.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
+                scheduleWeek.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN
+                        || isPublished(scheduleWeek.getStatus());
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
-        operationSettings.applyDefaultOpeningHours(
+        LocalTime openingStart = operationSettings.effectiveOpeningStart(
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
-        LocalTime openingStart = operationSettings.getOpeningStart();
-        LocalTime openingEnd = operationSettings.getOpeningEnd();
+        LocalTime openingEnd = operationSettings.effectiveOpeningEnd(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
         return Stream.iterate(
                         openingStart,
                         startsAt -> startsAt.isBefore(openingEnd),
@@ -229,6 +235,27 @@ public class CustomerScheduleService {
                         ownBookings.get(row.getStartsAt()),
                         now
                 ))
+                .toList();
+    }
+
+    private List<CustomerScheduleSlotResponse> publishedSlotsWithPlanningFallback(
+            ScheduleWeek scheduleWeek,
+            CustomerPackage customerPackage,
+            Map<Instant, Booking> ownBookings,
+            Instant now,
+            UUID branchId
+    ) {
+        Map<Instant, CustomerScheduleSlotResponse> publishedByStart =
+                publishedSlots(scheduleWeek, customerPackage, ownBookings, now)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                CustomerScheduleSlotResponse::startsAt,
+                                Function.identity(),
+                                (existing, replacement) -> existing
+                        ));
+        return planningSlots(scheduleWeek, ownBookings, now, branchId)
+                .stream()
+                .map(slot -> publishedByStart.getOrDefault(slot.startsAt(), slot))
                 .toList();
     }
 

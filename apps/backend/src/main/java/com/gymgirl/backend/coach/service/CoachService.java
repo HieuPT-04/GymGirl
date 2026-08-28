@@ -391,12 +391,14 @@ public class CoachService {
     private void requireInsideOpeningHours(UUID branchId, Instant startsAt, Instant endsAt) {
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
-        operationSettings.applyDefaultOpeningHours(
+        LocalTime openingStart = operationSettings.effectiveOpeningStart(
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
-        LocalTime openingStart = operationSettings.getOpeningStart();
-        LocalTime openingEnd = operationSettings.getOpeningEnd();
+        LocalTime openingEnd = operationSettings.effectiveOpeningEnd(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
         ZonedDateTime localStart = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         ZonedDateTime localEnd = endsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         if (!localStart.toLocalDate().equals(localEnd.toLocalDate())

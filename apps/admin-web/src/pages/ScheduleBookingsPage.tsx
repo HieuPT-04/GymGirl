@@ -50,12 +50,18 @@ export function ScheduleBookingsPage() {
   const daySessions = assignments.filter((item) => item.date === selectedDate).sort((a, b) => a.startTime.localeCompare(b.startTime));
   const selectedSession = daySessions.find((item) => item.id === selectedSessionId) ?? daySessions[0];
   const dayBookings = bookings.filter((item) => item.date === selectedDate && item.status !== 'CANCELLED');
-  const unassignedDay = dayBookings.filter((item) => item.status === 'REGISTERED').length;
+  const unassignedCountForDate = (date: string) => {
+    const sessions = assignments.filter((item) => item.date === date);
+    const closedOnly = sessions.length > 0 && sessions.every((item) => item.status === 'CLOSED');
+    if (closedOnly) return 0;
+    return bookings.filter((item) => item.date === date && item.status === 'REGISTERED').length;
+  };
+  const unassignedDay = unassignedCountForDate(selectedDate);
   const members = selectedSession ? bookings.filter((item) => item.classSessionId === selectedSession.id && item.status !== 'CANCELLED') : [];
   const visibleMembers = members.filter((booking) => (customers.find((customer) => customer.id === booking.customerId)?.name ?? '').toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')));
   const selectedCoach = coaches.find((item) => item.id === selectedSession?.coachId);
   const resolvedCount = members.filter((item) => ['CHECKED_IN', 'NO_SHOW', 'COMPLETED'].includes(item.status)).length;
-  const totalUnassigned = bookings.filter((item) => item.status === 'REGISTERED').length;
+  const totalUnassigned = operationWeek.reduce((total, day) => total + unassignedCountForDate(day.date), 0);
   const supplementalStartsAt = new Date(`${selectedDate}T${supplementalSlot}:00+07:00`);
   const supplementalSlotIsFuture = !Number.isNaN(supplementalStartsAt.getTime()) && supplementalStartsAt.getTime() > Date.now();
   const supplementalCoaches = coaches.filter((coach) => isCoachAvailable(coach, scheduleRequests, selectedDate, supplementalSlot)
@@ -190,13 +196,18 @@ export function ScheduleBookingsPage() {
       <span className="inline-flex items-center gap-2 px-1 text-[11px] font-extrabold text-[#6f6267]"><CalendarDays size={15} /> Chọn tuần</span>
       <div className="grid flex-1 gap-2 sm:grid-cols-2">{scheduleWeekViews.map((view, index) => {
         const active = view.id === selectedWeek?.id;
-        const pending = view.bookings.filter((item) => item.status === 'REGISTERED').length;
+        const pending = view.operationWeek.reduce((total, day) => {
+          const daySessions = view.assignments.filter((item) => item.date === day.date);
+          const closedOnly = daySessions.length > 0 && daySessions.every((item) => item.status === 'CLOSED');
+          if (closedOnly) return total;
+          return total + view.bookings.filter((item) => item.date === day.date && item.status === 'REGISTERED').length;
+        }, 0);
         return <button className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left transition ${active ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/10' : 'border-[#e6dcd7] bg-white hover:border-brand-200'}`} onClick={() => selectWeek(view.id)} key={view.id}><div><span className={`text-[9px] font-black tracking-[.13em] ${active ? 'text-brand-500' : 'text-[#968a8e]'}`}>{index === 0 ? 'TUẦN HIỆN TẠI' : 'TUẦN KẾ TIẾP'}</span><strong className="mt-1 block text-[13px]">{formatOperationWeekRange(view.operationWeek)}</strong></div><div className="text-right"><StatusBadge tone={view.scheduleStatus === 'PUBLISHED' ? 'success' : pending ? 'warning' : 'neutral'}>{view.scheduleStatus === 'PUBLISHED' ? 'Đã công bố' : pending ? `${pending} chờ PT` : 'Đang chuẩn bị'}</StatusBadge></div></button>;
       })}</div>
     </Surface>}
 
     <Surface className="overflow-x-auto p-2">
-      <div className="grid min-w-[980px] grid-cols-7 gap-2 lg:min-w-0">{operationWeek.map((day) => { const count = bookings.filter((item) => item.date === day.date && item.status !== 'CANCELLED').length; const classes = assignments.filter((item) => item.date === day.date).length; const pending = bookings.filter((item) => item.date === day.date && item.status === 'REGISTERED').length; const active = selectedDate === day.date; return <button className={`flex min-h-[68px] min-w-0 flex-col justify-center rounded-xl border px-3 py-2.5 text-left transition ${active ? 'border-[#2b2025] bg-[#2b2025] text-white shadow-md' : pending ? 'border-[#efc7bc] bg-[#fff9f6] hover:border-brand-300' : 'border-[#e6dcd7] bg-white hover:border-brand-200'}`} onClick={() => selectDate(day.date)} key={day.date}><div className="flex w-full min-w-0 items-center justify-between gap-2"><span className={`truncate whitespace-nowrap text-[9px] font-black tracking-[.12em] ${active ? 'text-white/60' : 'text-[#968a8e]'}`}>{day.short} · {day.label}</span>{pending > 0 && <span className={`grid min-w-5 shrink-0 place-items-center rounded-full px-1 text-[9px] font-black ${active ? 'bg-white text-brand-500' : 'bg-[#b9523f] text-white'}`}>{pending}</span>}</div><strong className="mt-1 block whitespace-nowrap text-[13px]">{classes} lớp · {count} khách</strong></button>; })}</div>
+      <div className="grid min-w-[980px] grid-cols-7 gap-2 lg:min-w-0">{operationWeek.map((day) => { const count = bookings.filter((item) => item.date === day.date && item.status !== 'CANCELLED').length; const classes = assignments.filter((item) => item.date === day.date).length; const pending = unassignedCountForDate(day.date); const active = selectedDate === day.date; return <button className={`flex min-h-[68px] min-w-0 flex-col justify-center rounded-xl border px-3 py-2.5 text-left transition ${active ? 'border-[#2b2025] bg-[#2b2025] text-white shadow-md' : pending ? 'border-[#efc7bc] bg-[#fff9f6] hover:border-brand-300' : 'border-[#e6dcd7] bg-white hover:border-brand-200'}`} onClick={() => selectDate(day.date)} key={day.date}><div className="flex w-full min-w-0 items-center justify-between gap-2"><span className={`truncate whitespace-nowrap text-[9px] font-black tracking-[.12em] ${active ? 'text-white/60' : 'text-[#968a8e]'}`}>{day.short} · {day.label}</span>{pending > 0 && <span className={`grid min-w-5 shrink-0 place-items-center rounded-full px-1 text-[9px] font-black ${active ? 'bg-white text-brand-500' : 'bg-[#b9523f] text-white'}`}>{pending}</span>}</div><strong className="mt-1 block whitespace-nowrap text-[13px]">{classes} lớp · {count} khách</strong></button>; })}</div>
     </Surface>
 
     {unassignedDay > 0 && <div className="flex flex-col gap-3 rounded-2xl border border-[#efc8bd] bg-[#fff8f5] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#fee9e2] text-[#a85140]"><AlertCircle size={17} /></span><strong className="text-sm">{unassignedDay} booking chưa được phân PT</strong></div><Link to={`/assignments?date=${selectedDate}`}><Button className="!min-h-9 !px-3">Xếp PT <ChevronRight size={14} /></Button></Link></div>}

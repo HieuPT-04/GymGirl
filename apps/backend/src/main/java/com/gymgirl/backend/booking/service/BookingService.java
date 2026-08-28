@@ -152,7 +152,7 @@ public class BookingService {
                 now
         );
         if (scheduleWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN) {
-            assignPublishedSlot(booking, customerPackage);
+            assignPublishedSlotIfAvailable(booking, customerPackage);
         }
         bookingRepository.save(booking);
         createRequestRepository.save(new BookingCreateRequest(
@@ -340,7 +340,7 @@ public class BookingService {
                 now
         );
         if (targetWeek.getStatus() != ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN) {
-            assignPublishedSlot(replacement, customerPackage);
+            assignPublishedSlotIfAvailable(replacement, customerPackage);
         }
         bookingRepository.save(replacement);
         BookingResponse before = toResponse(original);
@@ -436,12 +436,14 @@ public class BookingService {
         }
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
-        operationSettings.applyDefaultOpeningHours(
+        LocalTime openingStart = operationSettings.effectiveOpeningStart(
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
-        LocalTime openingStart = operationSettings.getOpeningStart();
-        LocalTime openingEnd = operationSettings.getOpeningEnd();
+        LocalTime openingEnd = operationSettings.effectiveOpeningEnd(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
         ZonedDateTime local = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         if (local.getMinute() != 0
                 || local.getSecond() != 0
@@ -452,7 +454,7 @@ public class BookingService {
         }
     }
 
-    private void assignPublishedSlot(
+    private boolean assignPublishedSlotIfAvailable(
             Booking booking,
             CustomerPackage customerPackage
     ) {
@@ -467,13 +469,16 @@ public class BookingService {
                                 ClassSessionStatus.IN_PROGRESS
                         )
         );
+        if (sessions.isEmpty()) {
+            return false;
+        }
         for (ClassSession session : sessions) {
             long occupied = bookingRepository.countOccupyingByClassSessionId(
                     session.getId()
             );
             if (occupied < session.getCapacity()) {
                 booking.assignTo(session.getId(), clock.instant());
-                return;
+                return true;
             }
         }
         throw new AppException(ErrorCode.BOOKING_SLOT_FULL);

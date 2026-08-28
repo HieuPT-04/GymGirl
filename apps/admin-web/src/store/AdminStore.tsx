@@ -77,6 +77,18 @@ const defaultSettings: GymSettings = {
   publishStartTime: '18:00',
   publishEndTime: '22:00',
 };
+const normalizeOpeningHours = (openingStart?: string | null, openingEnd?: string | null) => {
+  const openHour = Number(openingStart?.slice(0, 2));
+  const closeHour = Number(openingEnd?.slice(0, 2));
+  if (!Number.isInteger(openHour)
+    || !Number.isInteger(closeHour)
+    || openHour < 0
+    || closeHour > 24
+    || openHour >= closeHour) {
+    return { openHour: 5, closeHour: 22 };
+  }
+  return { openHour, closeHour };
+};
 const activeBooking = (booking: Booking) => !['CANCELLED', 'NO_SHOW'].includes(booking.status);
 const packageTypeFromApi = (code: string): PackageType => code === 'GROUP_1_TO_5' ? 'GROUP_1_5' : code === 'SMALL_GROUP_1_TO_2' ? 'SEMI_PRIVATE_1_2' : 'PRIVATE_1_1';
 const planCodeFromPackageType = (type: PackageType) => type === 'GROUP_1_5' ? 'GROUP_1_TO_5' : type === 'SEMI_PRIVATE_1_2' ? 'SMALL_GROUP_1_TO_2' : 'PERSONAL_1_TO_1';
@@ -264,12 +276,13 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         setCoachChangeRequests(remoteCoachChangeRequests);
         setBookingDemands(remoteBookingDemands);
         setDemandScheduleWeekId(planningWeek?.id ?? '');
+        const openingHours = normalizeOpeningHours(remoteSettings.openingStart, remoteSettings.openingEnd);
         setSettings({
           gymName: remoteSettings.gymName,
           phone: remoteSettings.phone ?? '',
           address: remoteSettings.address ?? '',
-          openHour: Number(remoteSettings.openingStart.slice(0, 2)),
-          closeHour: Number(remoteSettings.openingEnd.slice(0, 2)),
+          openHour: openingHours.openHour,
+          closeHour: openingHours.closeHour,
           lateBookingMinutes: remoteSettings.bookingLockMinutes,
           cancellationHours: remoteSettings.bookingLockMinutes / 60,
           noShowDeductsSession: remoteSettings.noShowDeductsSession,
@@ -326,10 +339,11 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     }
     try {
       const updated = await backend.updateOperationSettings(activeBranchId, input);
+      const openingHours = normalizeOpeningHours(updated.openingStart, updated.openingEnd);
       setSettings((current) => ({
         ...current,
-        openHour: Number(updated.openingStart.slice(0, 2)),
-        closeHour: Number(updated.openingEnd.slice(0, 2)),
+        openHour: openingHours.openHour,
+        closeHour: openingHours.closeHour,
         publishAnytime: updated.publishAnytime ?? input.publishAnytime,
         publishDayOffset: updated.publishDayOffset ?? input.publishDayOffset,
         publishStartTime: updated.publishStartTime?.slice(0, 5) ?? input.publishStartTime,

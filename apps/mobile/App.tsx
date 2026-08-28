@@ -35,6 +35,7 @@ import {
 } from "./src/data";
 import {
   bookingFromApi,
+  fillMissingBookingSlots,
   packageTypeFromApi,
   slotFromApi,
 } from "./src/mappers/bookingMapper";
@@ -139,7 +140,7 @@ function AppContent() {
   const setPtAvailabilityRanges = ptData.setAvailabilityRanges;
   const [ptFullTimeUnavailable, setPtFullTimeUnavailable] =
     useState<PtWorkSchedule>({});
-  const [week, setWeek] = useState("Tuần này");
+  const [week, setWeek] = useState("Tuần sau");
   const bookingDays = customerData.bookingDays;
   const setBookingDays = customerData.setBookingDays;
   const ptScheduleDays = ptData.scheduleDays;
@@ -230,7 +231,7 @@ function AppContent() {
   const switchTab = useCallback(
     (nextTab: TabKey) => {
       setActiveTab(nextTab);
-      if (role === "pt" && nextTab === "ptClasses") {
+      if (role === "pt" && (nextTab === "ptClasses" || nextTab === "ptSchedule")) {
         refreshRemoteData();
       }
     },
@@ -363,18 +364,21 @@ function AppContent() {
   };
 
   const handleWeekChange = async (nextWeek: string) => {
-    setWeek(nextWeek);
+    const resolvedWeek = "Tuần sau";
+    setWeek(resolvedWeek);
     setSelectedSlot(null);
     if (!apiSession || role !== "customer") return;
     try {
       const schedule = await backend.schedule(
-        nextWeek === "Tuần sau" ? "next" : "current",
+        "next",
         apiSession,
       );
       const days = daysFromWeekStart(schedule.weekStart);
-      setSlots(
+      setSlots(fillMissingBookingSlots(
         schedule.slots.map((slot) => slotFromApi(slot, schedule.planCode)),
-      );
+        days,
+        schedule.planCode,
+      ));
       setBookingDays(days);
       setSelectedDay(days[0].id);
     } catch (error) {
@@ -571,6 +575,7 @@ function AppContent() {
       return;
     }
 
+    void handleWeekChange("Tuần sau");
     setActiveTab("book");
   };
 
@@ -597,11 +602,13 @@ function AppContent() {
         : await backend.schedule("next", apiSession);
       const days = daysFromWeekStart(targetSchedule.weekStart);
       const day = days.find((item) => item.fullDate === booking.fullDate);
-      setSlots(
+      setSlots(fillMissingBookingSlots(
         targetSchedule.slots.map((slot) =>
           slotFromApi(slot, targetSchedule.planCode),
         ),
-      );
+        days,
+        targetSchedule.planCode,
+      ));
       setBookingDays(days);
       setRescheduleTarget(booking);
       setSelectedBooking(null);

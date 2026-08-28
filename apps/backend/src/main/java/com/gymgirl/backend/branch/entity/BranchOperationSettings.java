@@ -54,12 +54,26 @@ public class BranchOperationSettings {
     }
 
     public void applyDefaultOpeningHours(LocalTime startTime, LocalTime endTime) {
-        if (openingStart == null) {
+        if (openingStart == null
+                || openingEnd == null
+                || !openingStart.isBefore(openingEnd)) {
             openingStart = startTime;
-        }
-        if (openingEnd == null) {
             openingEnd = endTime;
         }
+    }
+
+    public LocalTime effectiveOpeningStart(LocalTime defaultStartTime, LocalTime defaultEndTime) {
+        return hasValidOpeningHours() ? openingStart : defaultStartTime;
+    }
+
+    public LocalTime effectiveOpeningEnd(LocalTime defaultStartTime, LocalTime defaultEndTime) {
+        return hasValidOpeningHours() ? openingEnd : defaultEndTime;
+    }
+
+    private boolean hasValidOpeningHours() {
+        return openingStart != null
+                && openingEnd != null
+                && openingStart.isBefore(openingEnd);
     }
 
     public void updateOpeningHours(LocalTime startTime, LocalTime endTime, Instant now) {

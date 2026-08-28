@@ -11,6 +11,7 @@ const PackagesPage = lazy(() => import('./pages/PackagesPage').then((module) => 
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((module) => ({ default: module.AssessmentsPage })));
 const PtScheduleRequestsPage = lazy(() => import('./pages/PtScheduleRequestsPage').then((module) => ({ default: module.PtScheduleRequestsPage })));
+const CoachRequestsPage = lazy(() => import('./pages/CoachRequestsPage').then((module) => ({ default: module.CoachRequestsPage })));
 const WeeklyDemandPage = lazy(() => import('./pages/WeeklyDemandPage').then((module) => ({ default: module.WeeklyDemandPage })));
 const PtAssignmentPage = lazy(() => import('./pages/PtAssignmentPage').then((module) => ({ default: module.PtAssignmentPage })));
 const ScheduleBookingsPage = lazy(() => import('./pages/ScheduleBookingsPage').then((module) => ({ default: module.ScheduleBookingsPage })));
@@ -68,6 +69,7 @@ export default function AdminApp() {
     <Route path="/payments" element={<PaymentsPage />} />
     <Route path="/assessments" element={<AssessmentsPage />} />
     <Route path="/pt-schedules" element={<PtScheduleRequestsPage />} />
+    <Route path="/orders" element={<CoachRequestsPage />} />
     <Route path="/demand" element={<WeeklyDemandPage />} />
     <Route path="/assignments" element={<PtAssignmentPage />} />
     <Route path="/schedule" element={<ScheduleBookingsPage />} />

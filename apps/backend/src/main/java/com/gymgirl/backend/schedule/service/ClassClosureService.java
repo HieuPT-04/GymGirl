@@ -10,6 +10,7 @@ import com.gymgirl.backend.booking.entity.Booking;
 import com.gymgirl.backend.booking.entity.SessionLedger;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.model.SessionLedgerStatus;
+import com.gymgirl.backend.booking.service.BookingExpirationService;
 import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.booking.repository.SessionLedgerRepository;
 import com.gymgirl.backend.coach.entity.Coach;
@@ -41,6 +42,7 @@ public class ClassClosureService {
     private final ClassSessionRepository classSessionRepository;
     private final ClassCloseRequestRepository closeRequestRepository;
     private final BookingRepository bookingRepository;
+    private final BookingExpirationService bookingExpirationService;
     private final SessionLedgerRepository sessionLedgerRepository;
     private final FinalAssessmentRepository finalAssessmentRepository;
     private final CustomerPackageRepository customerPackageRepository;
@@ -79,6 +81,18 @@ public class ClassClosureService {
         if (session.getStatus() != ClassSessionStatus.PUBLISHED
                 && session.getStatus() != ClassSessionStatus.IN_PROGRESS) {
             throw new AppException(ErrorCode.CLASS_SESSION_CLOSE_NOT_ALLOWED);
+        }
+        bookingExpirationService.expireDueBookings();
+        if (bookingRepository.existsByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusAndClassSessionIdIsNull(
+                session.getScheduleWeekId(),
+                session.getStartsAt(),
+                session.getPlanCode(),
+                session.getCapacity(),
+                BookingStatus.REGISTERED
+        )) {
+            throw new AppException(
+                    ErrorCode.CLASS_SESSION_HAS_UNPROCESSED_BOOKINGS
+            );
         }
 
         List<Booking> bookings =

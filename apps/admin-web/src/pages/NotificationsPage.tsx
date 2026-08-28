@@ -89,7 +89,7 @@ export function NotificationsPage() {
       title: 'Yêu cầu PT chờ duyệt',
       detail: 'Đổi loại PT hoặc xin nghỉ cần Admin xử lý.',
       count: coachChangeRequests.filter((item) => item.status === 'PENDING').length,
-      to: '/pt-schedules',
+      to: '/orders',
       label: 'Xem yêu cầu',
       icon: UserCog,
       tone: 'warning',

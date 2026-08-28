@@ -10,7 +10,7 @@ import type {
   WeekDay,
 } from "../data";
 import { weekDays } from "../data";
-import { bookingFromApi, historyBookingFromApi, slotFromApi } from "../mappers/bookingMapper";
+import { bookingFromApi, fillMissingBookingSlots, historyBookingFromApi, slotFromApi } from "../mappers/bookingMapper";
 import {
   customerAssessmentHistoryFromApi,
   customerFinalAssessmentFromApi,
@@ -66,7 +66,11 @@ export function useCustomerData(
           : [];
         setProfile(nextProfile);
         setMeasurements(measurementHistoryFromApi(nextProfile));
-        setSlots(schedule.slots.map((slot) => slotFromApi(slot, schedule.planCode)));
+        setSlots(fillMissingBookingSlots(
+          schedule.slots.map((slot) => slotFromApi(slot, schedule.planCode)),
+          days,
+          schedule.planCode,
+        ));
         setBookingDays(days);
         setSelectedDayFallback(days[0]?.id ?? null);
         setNotifications(remoteNotifications.map(notificationFromApi));

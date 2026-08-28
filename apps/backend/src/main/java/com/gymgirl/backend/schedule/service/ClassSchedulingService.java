@@ -244,7 +244,7 @@ public class ClassSchedulingService {
             CreateClassSessionsRequest request
     ) {
         Instant now = clock.instant();
-        ScheduleWeek week = requireSchedulingWeek(
+        ScheduleWeek week = requireCoachAssignmentWeek(
                 actorId,
                 scheduleWeekId,
                 now
@@ -277,18 +277,44 @@ public class ClassSchedulingService {
             throw new AppException(ErrorCode.CLASS_SESSION_ALREADY_OPENED);
         }
 
+        boolean publishedOperations = week.getStatus() == ScheduleWeekStatus.PUBLISHED
+                || week.getStatus() == ScheduleWeekStatus.IN_PROGRESS;
         List<ClassSession> sessions = java.util.stream.IntStream
                 .range(0, requiredCount)
-                .mapToObj(ignored -> new ClassSession(
-                        UUID.randomUUID(),
-                        week,
-                        key.planCode(),
-                        key.capacity(),
-                        key.startsAt(),
-                        now
-                ))
+                .mapToObj(ignored -> {
+                    ClassSession session = new ClassSession(
+                            UUID.randomUUID(),
+                            week,
+                            key.planCode(),
+                            key.capacity(),
+                            key.startsAt(),
+                            now
+                    );
+                    if (publishedOperations) {
+                        session.publish(now);
+                    }
+                    return session;
+                })
                 .toList();
         List<ClassSession> saved = classSessionRepository.saveAll(sessions);
+        if (publishedOperations) {
+            List<Booking> registeredBookings = bookingRepository
+                    .findAllByScheduleWeekIdAndStartsAtAndPlanCodeAndPlanCapacityAndStatusOrderByCreatedAtAsc(
+                            week.getId(),
+                            key.startsAt(),
+                            key.planCode(),
+                            key.capacity(),
+                            BookingStatus.REGISTERED
+                    );
+            int bookingIndex = 0;
+            for (ClassSession session : saved) {
+                for (int slot = 0; slot < session.getCapacity()
+                        && bookingIndex < registeredBookings.size(); slot++) {
+                    registeredBookings.get(bookingIndex).assignTo(session.getId(), now);
+                    bookingIndex++;
+                }
+            }
+        }
         audit(
                 actorId,
                 week,
@@ -441,13 +467,14 @@ public class ClassSchedulingService {
                 .orElseThrow(() -> new AppException(
                         ErrorCode.CLASS_SESSION_NOT_FOUND
                 ));
-        ScheduleWeek week = requireSchedulingWeek(
+        Instant now = clock.instant();
+        ScheduleWeek week = requireCoachAssignmentWeek(
                 actorId,
                 session.getScheduleWeekId(),
-                clock.instant()
+                now
         );
         UUID previousCoachId = session.getCoachId();
-        session.unassignCoach(clock.instant());
+        session.unassignCoach(now);
         audit(
                 actorId,
                 week,
@@ -509,12 +536,14 @@ public class ClassSchedulingService {
         }
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
-        operationSettings.applyDefaultOpeningHours(
+        LocalTime openingStart = operationSettings.effectiveOpeningStart(
                 bookingProperties.openingStart(),
                 bookingProperties.openingEnd()
         );
-        LocalTime openingStart = operationSettings.getOpeningStart();
-        LocalTime openingEnd = operationSettings.getOpeningEnd();
+        LocalTime openingEnd = operationSettings.effectiveOpeningEnd(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
         var local = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         if (local.getMinute() != 0
                 || local.getSecond() != 0

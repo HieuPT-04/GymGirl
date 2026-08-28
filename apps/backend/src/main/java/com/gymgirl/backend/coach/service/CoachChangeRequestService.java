@@ -192,6 +192,13 @@ public class CoachChangeRequestService {
                 || !request.startsAt().isBefore(request.endsAt())) {
             throw new AppException(ErrorCode.COACH_CHANGE_REQUEST_INVALID);
         }
+        if (leaveRepository.existsByCoachIdAndStartsAtLessThanAndEndsAtGreaterThan(
+                coach.getId(),
+                request.endsAt(),
+                request.startsAt()
+        )) {
+            throw new AppException(ErrorCode.COACH_LEAVE_OVERLAP);
+        }
     }
 
     private void applyApproved(
