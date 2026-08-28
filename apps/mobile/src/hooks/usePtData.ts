@@ -25,6 +25,13 @@ import {
 } from "../utils/dateTime";
 import type { NotificationItem } from "../types/domain";
 
+const startOfVietnamDay = (isoDate: string) => new Date(`${isoDate}T00:00:00+07:00`).toISOString();
+const endExclusiveOfVietnamDay = (isoDate: string) => {
+  const date = new Date(`${isoDate}T00:00:00+07:00`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString();
+};
+
 export function usePtData(
   session: AuthSession | null,
   role: "customer" | "pt" | null,
@@ -54,22 +61,35 @@ export function usePtData(
     setAvailabilityRanges([]);
     setAssessments([]);
     setNotifications([]);
-    const now = Date.now();
-    const from = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const to = new Date(now + 21 * 24 * 60 * 60 * 1000).toISOString();
     Promise.all([
-      backend.coachClasses(from, to, session),
       backend.coachFinalAssessments(session),
       backend.coachProfile(session),
       backend.coachChangeRequests(session),
       backend.notifications(session),
     ])
-      .then(async ([classes, assessmentQueue, coach, changeRequests, remoteNotifications]) => {
-        const [ranges, scheduleWeeks] = await Promise.all([
-          backend.coachSchedule(coach.id, from, to, session),
-          backend.currentScheduleWeeks(coach.branchId, session),
-        ]);
+      .then(async ([assessmentQueue, coach, changeRequests, remoteNotifications]) => {
+        const scheduleWeeks = await backend.currentScheduleWeeks(coach.branchId, session);
         const targetWeek = scheduleWeeks.next ?? scheduleWeeks.current;
+        const weekStart = scheduleWeeks.current?.weekStart ?? targetWeek?.weekStart;
+        const weekEnd = scheduleWeeks.next?.weekEnd ?? scheduleWeeks.current?.weekEnd ?? targetWeek?.weekEnd;
+        const from = weekStart ? startOfVietnamDay(weekStart) : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        const to = weekEnd ? endExclusiveOfVietnamDay(weekEnd) : new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString();
+        const [classes, ranges] = await Promise.all([
+          backend.coachClasses(from, to, session),
+          backend.coachSchedule(coach.id, from, to, session),
+        ]);
+        console.log("[PT] loaded classes", {
+          coachId: coach.id,
+          from,
+          to,
+          classCount: classes.length,
+          classes: classes.map((item) => ({
+            id: item.id,
+            status: item.status,
+            startsAt: item.startsAt,
+            bookings: item.bookings.length,
+          })),
+        });
         if (targetWeek) setScheduleDays(daysFromWeekStart(targetWeek.weekStart));
         setProfile(coach);
         setNotifications(remoteNotifications.map(notificationFromApi));
@@ -193,4 +213,3 @@ export function usePtData(
     setNotifications,
   };
 }
-

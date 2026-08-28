@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { configureNotifications } from "./src/services/firebaseNotificationService";
 import {
   SafeAreaProvider,
@@ -7,6 +7,7 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Modal,
   Platform,
   ScrollView,
@@ -218,6 +219,31 @@ function AppContent() {
     console.log("fontsLoaded:", fontsLoaded);
     console.log("fontError:", fontError);
   }, [fontsLoaded, fontError]);
+
+  const refreshRemoteData = useCallback(() => {
+    if (!apiSession || !role) return;
+    setSyncNonce((value) => value + 1);
+  }, [apiSession, role]);
+
+  const switchTab = useCallback(
+    (nextTab: TabKey) => {
+      setActiveTab(nextTab);
+      if (role === "pt" && nextTab === "ptClasses") {
+        refreshRemoteData();
+      }
+    },
+    [refreshRemoteData, role],
+  );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        refreshRemoteData();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [refreshRemoteData]);
 
   if (!fontsLoaded && !fontError) {
     return (
@@ -1290,7 +1316,7 @@ function AppContent() {
               return (
                 <PressScale
                   key={tab.key}
-                  onPress={() => setActiveTab(tab.key)}
+                  onPress={() => switchTab(tab.key)}
                   containerStyle={styles.tabItemContainer}
                   style={styles.tabItem}
                 >
