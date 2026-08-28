@@ -84,7 +84,7 @@ export function CoachesPage() {
           <Dialog.Close aria-label="Đóng" className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl text-[#83767b] transition hover:bg-[#f5efec]"><X size={18} /></Dialog.Close>
           <p className="text-[9px] font-extrabold tracking-[.18em] text-brand-500">TÀI KHOẢN PT</p>
           <Dialog.Title className="mt-2 text-2xl font-extrabold">Tạo hồ sơ huấn luyện viên</Dialog.Title>
-          <Dialog.Description className="mt-2 text-[12px] leading-5 text-[#817479]">Số điện thoại này được dùng để PT đăng nhập OTP trên mobile.</Dialog.Description>
+          <Dialog.Description className="mt-2 text-[12px] leading-5 text-[#817479]">PT đăng nhập lần đầu bằng số điện thoại, sau đó bắt buộc tạo mật khẩu riêng.</Dialog.Description>
           <div className="mt-6 grid gap-4">
             <Field label="Họ tên" error={coachName.length > 0 && coachName.trim().length < 2 ? 'Tên phải có ít nhất 2 ký tự' : undefined}><Input autoFocus value={coachName} onChange={(event) => setCoachName(event.target.value)} placeholder="Nguyễn Ngọc Lan" /></Field>
             <Field label="Số điện thoại" error={coachPhone.length > 0 && coachPhone.replace(/\D/g, '').length < 9 ? 'Số điện thoại chưa hợp lệ' : undefined}><Input inputMode="tel" value={coachPhone} onChange={(event) => setCoachPhone(event.target.value)} placeholder="090 123 4567" /></Field>

@@ -66,9 +66,8 @@ public class CoachService {
         }
         Role role = roleRepository.findByCode(RoleCode.PT.name())
                 .orElseThrow(() -> new IllegalStateException("PT role is not configured"));
-        UserAccount account = userAccountRepository.save(
-                new UserAccount(UUID.randomUUID(), phone, role)
-        );
+        UserAccount account = new UserAccount(UUID.randomUUID(), phone, role);
+        account = userAccountRepository.save(account);
         Instant now = clock.instant();
         Coach coach = coachRepository.save(new Coach(
                 UUID.randomUUID(),

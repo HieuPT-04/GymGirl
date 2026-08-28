@@ -78,12 +78,14 @@ public class SchedulePublicationService {
             return response(week);
         }
 
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(week.getBranchId())
+                .orElseGet(() -> new BranchOperationSettings(week.getBranchId()));
         week.synchronize(
                 lifecycle.resolve(week.getWeekStart(), week.getStatus(), now),
                 now
         );
-        if (week.getStatus() != ScheduleWeekStatus.SCHEDULING
-                || !isPublishWindow(week, now)) {
+        if (!canPublishWeek(week, operationSettings)
+                || !isPublishWindow(operationSettings, week, now)) {
             throw new AppException(ErrorCode.SCHEDULE_PUBLISH_WINDOW_CLOSED);
         }
 
@@ -118,9 +120,16 @@ public class SchedulePublicationService {
         return response;
     }
 
-    private boolean isPublishWindow(ScheduleWeek week, Instant now) {
-        BranchOperationSettings settings = operationSettingsRepository.findById(week.getBranchId())
-                .orElseGet(() -> new BranchOperationSettings(week.getBranchId()));
+    private boolean canPublishWeek(ScheduleWeek week, BranchOperationSettings settings) {
+        return week.getStatus() == ScheduleWeekStatus.SCHEDULING
+                || (settings.isPublishAnytime()
+                && week.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
+    }
+
+    private boolean isPublishWindow(BranchOperationSettings settings, ScheduleWeek week, Instant now) {
+        if (settings.isPublishAnytime()) {
+            return true;
+        }
         LocalDate publishDate = week.getWeekStart().plusDays(settings.getPublishDayOffset());
         Instant opensAt = lifecycle.at(publishDate, settings.getPublishStartTime());
         Instant closesAt = lifecycle.at(publishDate, settings.getPublishEndTime());

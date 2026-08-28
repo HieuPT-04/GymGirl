@@ -96,6 +96,7 @@ public class BranchService {
                 bookingProperties.openingEnd(),
                 bookingProperties.lockMinutes(),
                 false,
+                operationSettings.isPublishAnytime(),
                 operationSettings.getPublishDayOffset(),
                 operationSettings.getPublishStartTime(),
                 operationSettings.getPublishEndTime()
@@ -109,7 +110,11 @@ public class BranchService {
             UpdateBranchOperationSettingsRequest request
     ) {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
-        if (!request.publishStartTime().isBefore(request.publishEndTime())) {
+        if (!request.publishAnytime()
+                && (request.publishDayOffset() == null
+                || request.publishStartTime() == null
+                || request.publishEndTime() == null
+                || !request.publishStartTime().isBefore(request.publishEndTime()))) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
         if (!gymBranchRepository.existsById(branchId)) {
@@ -118,6 +123,7 @@ public class BranchService {
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
         operationSettings.updatePublishWindow(
+                request.publishAnytime(),
                 request.publishDayOffset(),
                 request.publishStartTime(),
                 request.publishEndTime(),

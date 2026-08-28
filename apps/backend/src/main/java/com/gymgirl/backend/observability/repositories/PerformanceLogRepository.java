@@ -23,17 +23,36 @@ public interface PerformanceLogRepository
             Pageable pageable
     );
 
+    Page<PerformanceLog> findByDurationMsGreaterThanEqualAndSeverity(
+            Long durationMs,
+            String severity,
+            Pageable pageable
+    );
+
     @Query("""
             select log from PerformanceLog log
             where log.durationMs >= :minDurationMs
-              and (:severity is null or log.severity = :severity)
               and (
-                :search is null
-                or lower(log.className) like lower(concat('%', :search, '%'))
+                lower(log.className) like lower(concat('%', :search, '%'))
                 or lower(log.methodName) like lower(concat('%', :search, '%'))
               )
             """)
     Page<PerformanceLog> search(
+            @Param("minDurationMs") Long minDurationMs,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Query("""
+            select log from PerformanceLog log
+            where log.durationMs >= :minDurationMs
+              and log.severity = :severity
+              and (
+                lower(log.className) like lower(concat('%', :search, '%'))
+                or lower(log.methodName) like lower(concat('%', :search, '%'))
+              )
+            """)
+    Page<PerformanceLog> searchBySeverity(
             @Param("minDurationMs") Long minDurationMs,
             @Param("severity") String severity,
             @Param("search") String search,

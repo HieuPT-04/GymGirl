@@ -2,6 +2,10 @@ import { mobileDeviceId, request } from "./client";
 import type { AuthSession, BackendMe, OtpChallenge } from "../types/api";
 
 export const authApi = {
+  login: (phone: string, password: string | null, deviceId = mobileDeviceId) =>
+    request<AuthSession>("/auth/login", { method: "POST", body: JSON.stringify({ phone, password, deviceId }) }),
+  changePassword: (currentPassword: string | null, newPassword: string, session: AuthSession) =>
+    request<void>("/auth/password/change", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) }, session),
   requestOtp: (phone: string, deviceId: string) =>
     request<OtpChallenge>("/auth/otp/request", { method: "POST", body: JSON.stringify({ phone, deviceId }) }),
   verifyOtp: (challengeId: string, code: string, deviceId: string) =>
@@ -13,4 +17,3 @@ export const authApi = {
   logoutAll: (session: AuthSession) => request<void>("/auth/logout-all", { method: "POST" }, session),
   me: (session: AuthSession) => request<BackendMe>("/me", {}, session),
 };
-

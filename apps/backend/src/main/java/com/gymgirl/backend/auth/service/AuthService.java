@@ -1,5 +1,7 @@
 package com.gymgirl.backend.auth.service;
 
+import com.gymgirl.backend.auth.dto.request.ChangePasswordRequest;
+import com.gymgirl.backend.auth.dto.request.LoginRequest;
 import com.gymgirl.backend.auth.dto.request.OtpRequest;
 import com.gymgirl.backend.auth.dto.request.OtpVerifyRequest;
 import com.gymgirl.backend.auth.dto.request.RefreshTokenRequest;
@@ -52,6 +54,40 @@ public class AuthService {
     private final Clock clock;
 
     @Transactional
+    public TokenResponse login(LoginRequest request) {
+        UserAccount account = findActiveAccount(
+                PhoneNormalizer.normalizeVietnamesePhone(request.phone())
+        );
+        if (account.getPasswordHash() == null) {
+            return createSession(account, request.deviceId(), clock.instant());
+        }
+        if (request.password() == null || request.password().isBlank()) {
+            throw new AppException(ErrorCode.PASSWORD_REQUIRED);
+        }
+        if (!passwordMatches(account, request.password())) {
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        return createSession(account, request.deviceId(), clock.instant());
+    }
+
+    @Transactional
+    public void changePassword(UUID authenticatedUserId, ChangePasswordRequest request) {
+        UserAccount account = userAccountRepository.findById(authenticatedUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.ACCOUNT_NOT_REGISTERED));
+        ensureActive(account);
+        if (request.newPassword() == null || request.newPassword().isBlank()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        if (account.getPasswordHash() != null && !passwordMatches(account, request.currentPassword())) {
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        if (account.getPasswordHash() != null && passwordMatches(account, request.newPassword())) {
+            throw new AppException(ErrorCode.PASSWORD_REUSE_NOT_ALLOWED);
+        }
+        account.changePassword(passwordEncoder.encode(request.newPassword()));
+    }
+
+    @Transactional
     public OtpChallengeResponse requestOtp(OtpRequest request, String requestIp) {
         UserAccount account = findActiveAccount(
                 PhoneNormalizer.normalizeVietnamesePhone(request.phone())
@@ -63,25 +99,6 @@ public class AuthService {
                 .ifPresent(challenge -> {
                     throw new AppException(ErrorCode.OTP_RESEND_TOO_SOON);
                 });
-
-        Instant oneHourAgo = now.minus(1, ChronoUnit.HOURS);
-        long sentByPhone = otpChallengeRepository.countByUserIdAndCreatedAtAfter(
-                account.getId(),
-                oneHourAgo
-        );
-        long sentByIp = otpChallengeRepository.countByRequestIpAndCreatedAtAfter(
-                requestIp,
-                oneHourAgo
-        );
-        long sentByDevice = otpChallengeRepository.countByDeviceIdAndCreatedAtAfter(
-                request.deviceId(),
-                oneHourAgo
-        );
-        if (sentByPhone >= otpProperties.maxSendsPerHour()
-                || sentByIp >= otpProperties.maxSendsPerHour()
-                || sentByDevice >= otpProperties.maxSendsPerHour()) {
-            throw new AppException(ErrorCode.OTP_RATE_LIMITED);
-        }
 
         OtpChallenge challenge = new OtpChallenge(
                 UUID.randomUUID(),
@@ -163,7 +180,8 @@ public class AuthService {
         return authMapper.toTokenResponse(
                 accessToken,
                 replacementToken.token(),
-                replacement.getExpiresAt()
+                replacement.getExpiresAt(),
+                account.isPasswordChangeRequired()
         );
     }
 
@@ -209,7 +227,8 @@ public class AuthService {
         return authMapper.toTokenResponse(
                 accessToken,
                 refreshToken.token(),
-                session.getExpiresAt()
+                session.getExpiresAt(),
+                account.isPasswordChangeRequired()
         );
     }
 
@@ -224,6 +243,11 @@ public class AuthService {
         if (!account.isActive()) {
             throw new AppException(ErrorCode.ACCOUNT_INACTIVE);
         }
+    }
+
+    private boolean passwordMatches(UserAccount account, String rawPassword) {
+        if (rawPassword == null) return false;
+        return passwordEncoder.matches(rawPassword, account.getPasswordHash());
     }
 
 }

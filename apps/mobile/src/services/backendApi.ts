@@ -29,12 +29,13 @@ export type AuthSession = {
   refreshToken: string;
   accessExpiresAt: string;
   refreshExpiresAt: string;
+  passwordChangeRequired: boolean;
 };
 
 function idempotencyKey(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
-export type BackendMe = { id: string; phone: string; roles: string[] };
+export type BackendMe = { id: string; phone: string; roles: string[]; passwordChangeRequired: boolean };
 export type BackendUserSummary = {
   id: string;
   phone: string;
@@ -488,6 +489,20 @@ export async function uploadMessageAttachment(
 }
 
 export const backend = {
+  login: (phone: string, password: string | null, deviceId: string) =>
+    request<AuthSession>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ phone, password, deviceId }),
+    }),
+  changePassword: (currentPassword: string | null, newPassword: string, session: AuthSession) =>
+    request<void>(
+      "/auth/password/change",
+      {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      },
+      session,
+    ),
   requestOtp: (phone: string, deviceId: string) =>
     request<OtpChallenge>("/auth/otp/request", {
       method: "POST",

@@ -28,10 +28,12 @@ public interface AuthMapper {
     @Mapping(target = "tokenType", constant = "Bearer")
     @Mapping(target = "accessExpiresAt", source = "accessToken.expiresAt")
     @Mapping(target = "refreshExpiresAt", source = "refreshExpiresAt")
+    @Mapping(target = "passwordChangeRequired", source = "passwordChangeRequired")
     TokenResponse toTokenResponse(
             IssuedAccessToken accessToken,
             String refreshToken,
-            Instant refreshExpiresAt
+            Instant refreshExpiresAt,
+            boolean passwordChangeRequired
     );
 
     default List<String> mapRoles(Set<Role> roles) {

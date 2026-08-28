@@ -30,6 +30,7 @@ export type AuthSession = {
   refreshToken: string;
   accessExpiresAt: string;
   refreshExpiresAt: string;
+  passwordChangeRequired: boolean;
 };
 
 export type BackendScheduleWeek = {
@@ -373,9 +374,10 @@ export type BackendOperationSettings = {
   openingEnd: string;
   bookingLockMinutes: number;
   noShowDeductsSession: boolean;
-  publishDayOffset: number;
-  publishStartTime: string;
-  publishEndTime: string;
+  publishAnytime: boolean;
+  publishDayOffset: number | null;
+  publishStartTime: string | null;
+  publishEndTime: string | null;
 };
 export type BackendCustomer = {
   id: string;
@@ -503,6 +505,10 @@ async function unwrap<T>(request: Promise<{ data: ApiEnvelope<T> }>): Promise<T>
 }
 
 export const backend = {
+  login: (phone: string, password: string | null, deviceId = ADMIN_DEVICE_ID) =>
+    unwrap<AuthSession>(api.post('/auth/login', { phone, password, deviceId })),
+  changePassword: (currentPassword: string | null, newPassword: string) =>
+    unwrap<void>(api.post('/auth/password/change', { currentPassword, newPassword })),
   requestOtp: (phone: string, deviceId: string) =>
     unwrap<{ challengeId: string; expiresAt: string; resendAvailableAt: string }>(api.post('/auth/otp/request', { phone, deviceId })),
   verifyOtp: (challengeId: string, code: string, deviceId: string) =>
@@ -554,7 +560,7 @@ export const backend = {
     unwrap<BackendOperationSettings>(
       api.get(`/admin/branches/${branchId}/operation-settings`),
     ),
-  updateOperationSettings: (branchId: string, payload: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) =>
+  updateOperationSettings: (branchId: string, payload: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) =>
     unwrap<BackendOperationSettings>(
       api.put(`/admin/branches/${branchId}/operation-settings`, payload),
     ),

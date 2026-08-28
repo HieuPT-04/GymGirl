@@ -64,31 +64,30 @@ public class AdminManagementService {
 
         Role adminRole = roleRepository.findByCode(RoleCode.ADMIN.name())
                 .orElseThrow(() -> new IllegalStateException("ADMIN role is not configured"));
-        UserAccount account = userAccountRepository.save(
-                new UserAccount(UUID.randomUUID(), phone, adminRole)
-        );
-        assignBranches(account.getId(), request.branchIds());
-        assignPermissions(account.getId(), request.permissions());
-        adminDirectChatService.ensureDefaultAdminRooms(account.getId());
+        UserAccount account = new UserAccount(UUID.randomUUID(), phone, adminRole);
+        UserAccount savedAccount = userAccountRepository.save(account);
+        assignBranches(savedAccount.getId(), request.branchIds());
+        assignPermissions(savedAccount.getId(), request.permissions());
+        adminDirectChatService.ensureDefaultAdminRooms(savedAccount.getId());
 
         AdminResponse response = adminMapper.toResponse(
-                account,
+                savedAccount,
                 Set.copyOf(request.branchIds()),
                 Set.copyOf(request.permissions())
         );
-        appendAudit(actorId, null, "ADMIN_CREATED", account.getId(), response);
+        appendAudit(actorId, null, "ADMIN_CREATED", savedAccount.getId(), response);
         appendAudit(
                 actorId,
                 null,
                 "ADMIN_PERMISSIONS_ASSIGNED",
-                account.getId(),
+                savedAccount.getId(),
                 request.permissions()
         );
         request.branchIds().forEach(branchId -> appendAudit(
                 actorId,
                 branchId,
                 "ADMIN_BRANCH_ACCESS_ASSIGNED",
-                account.getId(),
+                savedAccount.getId(),
                 branchId
         ));
         return response;

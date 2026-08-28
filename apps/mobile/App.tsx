@@ -38,6 +38,7 @@ import {
   slotFromApi,
 } from "./src/mappers/bookingMapper";
 import { BookingScreen } from "./src/screens/BookingScreen";
+import { ChatScreen } from "./src/screens/ChatScreen";
 import { CustomerAccountScreen } from "./src/screens/CustomerAccountScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import {
@@ -78,6 +79,7 @@ import { tabForNotification } from "./src/services/notifications/notificationNav
 import { useCustomerData } from "./src/hooks/useCustomerData";
 import { usePtData } from "./src/hooks/usePtData";
 import { TopToast } from "./src/components/common/TopToast";
+import { FloatingChatButton } from "./src/components/common/FloatingChatButton";
 
 LogBox.ignoreAllLogs();
 
@@ -112,6 +114,7 @@ function AppContent() {
   });
 
   const [activeTab, setActiveTab] = useState<TabKey>("home");
+  const [chatOpen, setChatOpen] = useState(false);
   const [role, setRole] = useState<Role | null>(null);
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
   const [apiSession, setApiSession] = useState<AuthSession | null>(null);
@@ -460,7 +463,7 @@ function AppContent() {
   const handleLogoutAll = () => {
     Alert.alert(
       "Đăng xuất mọi thiết bị",
-      "Tất cả phiên đăng nhập của tài khoản này sẽ bị thu hồi. Bạn sẽ cần nhập OTP lại.",
+      "Tất cả phiên đăng nhập của tài khoản này sẽ bị thu hồi. Bạn sẽ cần đăng nhập lại bằng mật khẩu.",
       [
         { text: "Giữ phiên", style: "cancel" },
         {
@@ -850,6 +853,10 @@ function AppContent() {
           </PressScale>
         </View>
       );
+    }
+
+    if (role && chatOpen) {
+      return <ChatScreen session={apiSession} onClose={() => setChatOpen(false)} />;
     }
 
     if (role === "pt") {
@@ -1267,7 +1274,14 @@ function AppContent() {
           )}
         </View>
 
-        {role ? (
+        {role && !chatOpen ? (
+          <FloatingChatButton
+            tabBarHeight={88}
+            onPress={() => setChatOpen(true)}
+          />
+        ) : null}
+
+        {role && !chatOpen ? (
           <View style={styles.tabBar}>
             {(role === "customer" ? customerTabs : ptTabs).map((tab) => {
               const active = tab.activeKeys

@@ -21,14 +21,17 @@ public class BranchOperationSettings {
     @Column(name = "branch_id")
     UUID branchId;
 
-    @Column(name = "publish_day_offset", nullable = false)
-    int publishDayOffset;
+    @Column(name = "publish_day_offset")
+    Integer publishDayOffset;
 
-    @Column(name = "publish_start_time", nullable = false)
+    @Column(name = "publish_start_time")
     LocalTime publishStartTime;
 
-    @Column(name = "publish_end_time", nullable = false)
+    @Column(name = "publish_end_time")
     LocalTime publishEndTime;
+
+    @Column(name = "publish_anytime", nullable = false)
+    boolean publishAnytime;
 
     @Column(name = "updated_at", nullable = false)
     Instant updatedAt;
@@ -38,13 +41,15 @@ public class BranchOperationSettings {
         this.publishDayOffset = -1;
         this.publishStartTime = LocalTime.of(18, 0);
         this.publishEndTime = LocalTime.of(22, 0);
+        this.publishAnytime = false;
         this.updatedAt = Instant.now();
     }
 
-    public void updatePublishWindow(int dayOffset, LocalTime startTime, LocalTime endTime, Instant now) {
-        this.publishDayOffset = dayOffset;
-        this.publishStartTime = startTime;
-        this.publishEndTime = endTime;
+    public void updatePublishWindow(boolean anytime, Integer dayOffset, LocalTime startTime, LocalTime endTime, Instant now) {
+        this.publishAnytime = anytime;
+        this.publishDayOffset = anytime ? null : dayOffset;
+        this.publishStartTime = anytime ? null : startTime;
+        this.publishEndTime = anytime ? null : endTime;
         this.updatedAt = now;
     }
 }

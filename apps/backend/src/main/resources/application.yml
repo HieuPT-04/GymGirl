@@ -38,7 +38,6 @@ app:
     ttl-minutes: ${OTP_TTL_MINUTES:5}
     resend-seconds: ${OTP_RESEND_SECONDS:60}
     max-attempts: ${OTP_MAX_ATTEMPTS:5}
-    max-sends-per-hour: ${OTP_MAX_SENDS_PER_HOUR:5}
   booking:
     lock-minutes: ${BOOKING_LOCK_MINUTES:60}
     opening-start: ${BOOKING_OPENING_START:05:00}

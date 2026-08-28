@@ -22,6 +22,9 @@ public enum ErrorCode {
     // Account and phone errors
     ACCOUNT_NOT_REGISTERED("Số điện thoại chưa được đăng ký", HttpStatus.NOT_FOUND),
     ACCOUNT_INACTIVE("Tài khoản không hoạt động", HttpStatus.FORBIDDEN),
+    INVALID_CREDENTIALS("Số điện thoại hoặc mật khẩu không đúng", HttpStatus.UNAUTHORIZED),
+    PASSWORD_REQUIRED("Tài khoản này đã có mật khẩu, vui lòng nhập mật khẩu", HttpStatus.UNAUTHORIZED),
+    PASSWORD_REUSE_NOT_ALLOWED("Mật khẩu mới phải khác mật khẩu hiện tại", HttpStatus.BAD_REQUEST),
     INVALID_PHONE("Số điện thoại không hợp lệ", HttpStatus.BAD_REQUEST),
     PHONE_ALREADY_REGISTERED("Số điện thoại đã được đăng ký", HttpStatus.CONFLICT),
 

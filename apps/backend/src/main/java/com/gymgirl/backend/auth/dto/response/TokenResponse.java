@@ -7,6 +7,7 @@ public record TokenResponse(
         String refreshToken,
         String tokenType,
         Instant accessExpiresAt,
-        Instant refreshExpiresAt
+        Instant refreshExpiresAt,
+        boolean passwordChangeRequired
 ) {
 }

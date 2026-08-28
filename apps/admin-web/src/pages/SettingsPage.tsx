@@ -20,9 +20,10 @@ export function SettingsPage() {
   const [permissions, setPermissions] = useState<Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'>>(['VIEW_ALL_BRANCHES']);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [publishForm, setPublishForm] = useState({
+    publishAnytime: settings.publishAnytime,
     publishDayOffset: settings.publishDayOffset,
-    publishStartTime: settings.publishStartTime,
-    publishEndTime: settings.publishEndTime,
+    publishStartTime: settings.publishStartTime ?? '18:00',
+    publishEndTime: settings.publishEndTime ?? '22:00',
   });
   const [savingPublishWindow, setSavingPublishWindow] = useState(false);
   useEffect(() => {
@@ -30,11 +31,12 @@ export function SettingsPage() {
   }, []);
   useEffect(() => {
     setPublishForm({
+      publishAnytime: settings.publishAnytime,
       publishDayOffset: settings.publishDayOffset,
-      publishStartTime: settings.publishStartTime,
-      publishEndTime: settings.publishEndTime,
+      publishStartTime: settings.publishStartTime ?? '18:00',
+      publishEndTime: settings.publishEndTime ?? '22:00',
     });
-  }, [settings.publishDayOffset, settings.publishStartTime, settings.publishEndTime]);
+  }, [settings.publishAnytime, settings.publishDayOffset, settings.publishStartTime, settings.publishEndTime]);
   const createBranch = async () => {
     if (!branchForm.code.trim() || !branchForm.name.trim()) return;
     setBusy(true);
@@ -72,7 +74,7 @@ export function SettingsPage() {
     }
   };
   const logoutAllDevices = async () => {
-    if (!window.confirm('Đăng xuất tài khoản Admin khỏi tất cả thiết bị? Bạn sẽ phải xác thực OTP lại.')) return;
+    if (!window.confirm('Đăng xuất tài khoản Admin khỏi tất cả thiết bị? Bạn sẽ phải đăng nhập lại bằng mật khẩu.')) return;
     setLoggingOutAll(true);
     try {
       await backend.logoutAll();
@@ -84,23 +86,35 @@ export function SettingsPage() {
     }
   };
   const savePublishWindow = async () => {
-    if (publishForm.publishStartTime >= publishForm.publishEndTime) {
+    if (!publishForm.publishAnytime && publishForm.publishStartTime >= publishForm.publishEndTime) {
       toast.error('Giờ bắt đầu phải trước giờ kết thúc');
       return;
     }
     setSavingPublishWindow(true);
     try {
-      await updateOperationSettings(publishForm);
+      await updateOperationSettings({
+        publishAnytime: publishForm.publishAnytime,
+        publishDayOffset: publishForm.publishAnytime ? null : publishForm.publishDayOffset,
+        publishStartTime: publishForm.publishAnytime ? null : publishForm.publishStartTime,
+        publishEndTime: publishForm.publishAnytime ? null : publishForm.publishEndTime,
+      });
     } finally {
       setSavingPublishWindow(false);
     }
   };
-  const publishDayLabel = (offset: number) => offset === -1 ? 'Chủ nhật trước tuần tập' : offset === 0 ? 'Thứ Hai tuần tập' : `${Math.abs(offset)} ngày trước tuần tập`;
+  const publishDayLabel = (offset: number | null) => offset === -1 ? 'Chủ nhật trước tuần tập' : offset === 0 ? 'Thứ Hai tuần tập' : offset == null ? 'Bất cứ ngày nào' : `${Math.abs(offset)} ngày trước tuần tập`;
+  const publishWindowLabel = settings.publishAnytime ? 'Bất cứ lúc nào' : `${settings.publishStartTime ?? '18:00'}–${settings.publishEndTime ?? '22:00'}`;
+  const selectedPublishLabel = publishForm.publishAnytime
+    ? 'Công bố bất cứ lúc nào'
+    : `${publishDayLabel(publishForm.publishDayOffset)} · ${publishForm.publishStartTime}–${publishForm.publishEndTime}`;
+  const savedPublishLabel = settings.publishAnytime
+    ? 'Công bố bất cứ lúc nào'
+    : `${publishDayLabel(settings.publishDayOffset)} · ${settings.publishStartTime ?? '18:00'}–${settings.publishEndTime ?? '22:00'}`;
   const items = [
     { label: 'Giờ hoạt động', value: `${String(settings.openHour).padStart(2, '0')}:00–${String(settings.closeHour).padStart(2, '0')}:00`, icon: Clock3 },
     { label: 'Khóa đặt / hủy trước ca', value: `${settings.lateBookingMinutes} phút`, icon: ShieldCheck },
     { label: 'Khách không đến', value: settings.noShowDeductsSession ? 'Trừ một buổi' : 'Không tự trừ buổi', icon: ServerCog },
-    { label: 'Khung giờ công bố lịch', value: `${settings.publishStartTime}–${settings.publishEndTime}`, icon: CalendarClock },
+    { label: 'Khung giờ công bố lịch', value: publishWindowLabel, icon: CalendarClock },
   ];
   return <div className="space-y-6"><PageHeader eyebrow="CẤU HÌNH HỆ THỐNG" title="Cấu hình đang áp dụng" description="Dữ liệu được đọc trực tiếp từ Backend; không còn lưu cấu hình giả trong trình duyệt." />
     <div className="grid gap-4 xl:grid-cols-[1.1fr_1.9fr]">
@@ -108,21 +122,30 @@ export function SettingsPage() {
       <Surface className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">{items.map(({ label, value, icon: Icon }) => <article className="rounded-2xl bg-[#faf7f5] p-5" key={label}><span className="grid size-10 place-items-center rounded-xl bg-white text-brand-500 shadow-sm"><Icon size={18} /></span><p className="mt-5 text-[11px] font-bold text-[#8a7d82]">{label}</p><strong className="mt-1 block text-lg">{value}</strong></article>)}</Surface>
     </div>
     <Surface className="overflow-hidden">
-      <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỊCH TUẦN</p><h3 className="mt-1 font-extrabold">Khung giờ công bố lịch</h3><p className="mt-1 text-xs text-[#897c81]">Admin chỉ được bấm công bố trong khoảng thời gian này. Mặc định là 18:00–22:00 Chủ nhật.</p></div>
+      <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỊCH TUẦN</p><h3 className="mt-1 font-extrabold">Khung giờ công bố lịch</h3><p className="mt-1 text-xs text-[#897c81]">Theme 1 cho phép công bố bất cứ lúc nào, không ràng buộc ngày giờ.</p></div>
       <div className="grid gap-4 p-5 md:grid-cols-[1fr_160px_160px_auto] md:items-end">
-        <Field label="Ngày được công bố">
-          <Select value={String(publishForm.publishDayOffset)} onChange={(event) => setPublishForm((form) => ({ ...form, publishDayOffset: Number(event.target.value) }))}>
-            <option value="-1">Chủ nhật trước tuần tập</option>
-            <option value="-2">Thứ Bảy trước tuần tập</option>
-            <option value="-3">Thứ Sáu trước tuần tập</option>
-            <option value="0">Thứ Hai tuần tập</option>
-          </Select>
-        </Field>
-        <Field label="Từ giờ"><Input type="time" value={publishForm.publishStartTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishStartTime: event.target.value }))} /></Field>
-        <Field label="Đến giờ"><Input type="time" value={publishForm.publishEndTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishEndTime: event.target.value }))} /></Field>
+        <label className="md:col-span-4 flex items-center gap-3 rounded-2xl border border-[#e5dad5] bg-[#faf7f5] p-4 text-[12px] font-bold text-[#4b3d42]">
+          <input type="checkbox" checked={publishForm.publishAnytime} onChange={(event) => setPublishForm((form) => ({ ...form, publishAnytime: event.target.checked }))} />
+          Công bố bất cứ lúc nào
+        </label>
+        {!publishForm.publishAnytime ? <>
+          <Field label="Ngày được công bố">
+            <Select value={String(publishForm.publishDayOffset ?? -1)} onChange={(event) => setPublishForm((form) => ({ ...form, publishDayOffset: Number(event.target.value) }))}>
+              <option value="-1">Chủ nhật trước tuần tập</option>
+              <option value="-2">Thứ Bảy trước tuần tập</option>
+              <option value="-3">Thứ Sáu trước tuần tập</option>
+              <option value="0">Thứ Hai tuần tập</option>
+            </Select>
+          </Field>
+          <Field label="Từ giờ"><Input type="time" value={publishForm.publishStartTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishStartTime: event.target.value }))} /></Field>
+          <Field label="Đến giờ"><Input type="time" value={publishForm.publishEndTime} onChange={(event) => setPublishForm((form) => ({ ...form, publishEndTime: event.target.value }))} /></Field>
+        </> : <div className="md:col-span-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-[12px] font-bold text-emerald-800">Admin có thể bấm công bố lịch bất cứ khi nào lịch đang ở trạng thái xếp lịch.</div>}
         <Button disabled={savingPublishWindow} onClick={() => void savePublishWindow()}>{savingPublishWindow ? 'Đang lưu...' : 'Lưu cấu hình'}</Button>
       </div>
-      <p className="border-t bg-[#faf7f5] px-5 py-3 text-[11px] font-semibold text-[#7c6f74]">Đang áp dụng: {publishDayLabel(settings.publishDayOffset)} · {settings.publishStartTime}–{settings.publishEndTime}</p>
+      <div className="border-t bg-[#faf7f5] px-5 py-3 text-[11px] font-semibold text-[#7c6f74]">
+        <p>Đang chọn: {selectedPublishLabel}</p>
+        <p className="mt-1 text-[#9a8d92]">Đã lưu trên Backend: {savedPublishLabel}</p>
+      </div>
     </Surface>
     <Surface className="overflow-hidden">
       <div className="border-b px-5 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">QUẢN TRỊ HỆ THỐNG</p><h3 className="mt-1 font-extrabold">Chi nhánh và quyền truy cập</h3><p className="mt-1 text-xs text-[#897c81]">Backend kiểm tra quyền trước khi tạo; Admin vận hành thông thường không thể tự nâng quyền.</p></div>
@@ -136,6 +159,6 @@ export function SettingsPage() {
 
     <Dialog.Root open={branchOpen} onOpenChange={setBranchOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Tạo chi nhánh</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Mã chi nhánh chỉ gồm chữ, số, gạch ngang hoặc gạch dưới.</Dialog.Description><div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label="Mã chi nhánh"><Input value={branchForm.code} onChange={(event) => setBranchForm((form) => ({ ...form, code: event.target.value }))} placeholder="Q1" /></Field><Field label="Tên chi nhánh"><Input value={branchForm.name} onChange={(event) => setBranchForm((form) => ({ ...form, name: event.target.value }))} placeholder="HP Fitness Quận 1" /></Field><div className="sm:col-span-2"><Field label="Địa chỉ"><Input value={branchForm.address} onChange={(event) => setBranchForm((form) => ({ ...form, address: event.target.value }))} /></Field></div><div className="sm:col-span-2"><Field label="Số điện thoại"><Input inputMode="tel" value={branchForm.phone} onChange={(event) => setBranchForm((form) => ({ ...form, phone: event.target.value }))} /></Field></div></div><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || !branchForm.code.trim() || !branchForm.name.trim()} onClick={() => void createBranch()}>{busy ? 'Đang tạo…' : 'Tạo chi nhánh'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
 
-    <Dialog.Root open={adminOpen} onOpenChange={setAdminOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Cấp tài khoản Admin</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Số điện thoại sẽ đăng nhập bằng OTP. Chỉ cấp đúng chi nhánh và quyền cần thiết.</Dialog.Description><div className="mt-5"><Field label="Số điện thoại"><Input inputMode="tel" value={adminPhone} onChange={(event) => setAdminPhone(event.target.value)} placeholder="090 123 4567" /></Field></div><fieldset className="mt-5"><legend className="text-xs font-bold">Chi nhánh được quản lý</legend><div className="mt-2 grid gap-2">{branches.map((branch) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={branch.id}><input type="checkbox" checked={adminBranchIds.includes(branch.id)} onChange={() => setAdminBranchIds((items) => items.includes(branch.id) ? items.filter((id) => id !== branch.id) : [...items, branch.id])} /><span><strong>{branch.name}</strong><small className="ml-2 text-[#92858a]">{branch.code}</small></span></label>)}</div></fieldset><fieldset className="mt-5"><legend className="text-xs font-bold">Quyền hệ thống</legend><div className="mt-2 grid gap-2">{([['VIEW_ALL_BRANCHES', 'Xem tất cả chi nhánh'], ['MANAGE_BRANCHES', 'Tạo và quản lý chi nhánh'], ['MANAGE_ADMINS', 'Cấp tài khoản Admin']] as const).map(([permission, label]) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={() => setPermissions((items) => items.includes(permission) ? items.filter((item) => item !== permission) : [...items, permission])} />{label}</label>)}</div></fieldset><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || adminPhone.replace(/\D/g, '').length < 9 || !adminBranchIds.length || !permissions.length} onClick={() => void createAdmin()}>{busy ? 'Đang cấp…' : 'Cấp tài khoản'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
+    <Dialog.Root open={adminOpen} onOpenChange={setAdminOpen}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[min(560px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border bg-white p-6 shadow-2xl focus:outline-none"><Dialog.Close className="absolute right-5 top-5 grid size-9 place-items-center rounded-xl hover:bg-[#f5efec]"><X size={17} /></Dialog.Close><Dialog.Title className="text-xl font-extrabold">Cấp tài khoản Admin</Dialog.Title><Dialog.Description className="mt-2 text-xs leading-5 text-[#887b80]">Lần đầu đăng nhập chỉ cần số điện thoại và bắt buộc tạo mật khẩu riêng. Chỉ cấp đúng chi nhánh và quyền cần thiết.</Dialog.Description><div className="mt-5"><Field label="Số điện thoại"><Input inputMode="tel" value={adminPhone} onChange={(event) => setAdminPhone(event.target.value)} placeholder="090 123 4567" /></Field></div><fieldset className="mt-5"><legend className="text-xs font-bold">Chi nhánh được quản lý</legend><div className="mt-2 grid gap-2">{branches.map((branch) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={branch.id}><input type="checkbox" checked={adminBranchIds.includes(branch.id)} onChange={() => setAdminBranchIds((items) => items.includes(branch.id) ? items.filter((id) => id !== branch.id) : [...items, branch.id])} /><span><strong>{branch.name}</strong><small className="ml-2 text-[#92858a]">{branch.code}</small></span></label>)}</div></fieldset><fieldset className="mt-5"><legend className="text-xs font-bold">Quyền hệ thống</legend><div className="mt-2 grid gap-2">{([['VIEW_ALL_BRANCHES', 'Xem tất cả chi nhánh'], ['MANAGE_BRANCHES', 'Tạo và quản lý chi nhánh'], ['MANAGE_ADMINS', 'Cấp tài khoản Admin']] as const).map(([permission, label]) => <label className="flex items-center gap-3 rounded-xl border p-3 text-sm" key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={() => setPermissions((items) => items.includes(permission) ? items.filter((item) => item !== permission) : [...items, permission])} />{label}</label>)}</div></fieldset><div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={busy || adminPhone.replace(/\D/g, '').length < 9 || !adminBranchIds.length || !permissions.length} onClick={() => void createAdmin()}>{busy ? 'Đang cấp…' : 'Cấp tài khoản'}</Button></div></Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>;
 }

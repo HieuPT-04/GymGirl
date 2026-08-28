@@ -44,8 +44,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityExceptionHandler))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
-                                "/auth/otp/request",
-                                "/auth/otp/verify",
+                                "/auth/login",
                                 "/auth/refresh",
                                 "/ws-native",
                                 "/ws-native/**",
@@ -73,7 +72,7 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(properties.allowedOrigins());
-        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Authorization",
                 "Content-Type",

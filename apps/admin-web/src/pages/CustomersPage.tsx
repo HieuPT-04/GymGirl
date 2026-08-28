@@ -119,7 +119,7 @@ export function CustomersPage() {
       <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-sm" />
       <Dialog.Content className="fixed right-0 top-0 z-50 h-full w-[min(640px,100%)] overflow-y-auto bg-canvas p-6 shadow-2xl md:p-8">
         <div className="flex items-start justify-between">
-          <div><Dialog.Title className="text-2xl font-extrabold">Thu tiền & tạo tài khoản</Dialog.Title><Dialog.Description className="mt-2 text-sm text-[#7f7378]">Khách thanh toán đủ và được đo chỉ số đầu gói tại quầy. Số điện thoại dùng để kích hoạt ứng dụng bằng OTP.</Dialog.Description></div>
+          <div><Dialog.Title className="text-2xl font-extrabold">Thu tiền & tạo tài khoản</Dialog.Title><Dialog.Description className="mt-2 text-sm text-[#7f7378]">Khách thanh toán đủ và được đo chỉ số đầu gói tại quầy. Lần đầu đăng nhập chỉ cần số điện thoại, sau đó bắt buộc tạo mật khẩu riêng.</Dialog.Description></div>
           <Dialog.Close disabled={isSubmitting} className="rounded-xl border bg-white p-2 disabled:cursor-not-allowed disabled:opacity-45"><X size={18} /></Dialog.Close>
         </div>
         <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit(submit)}>

@@ -56,7 +56,20 @@ public class PerformanceLogService {
         String normalizedSearch = search == null || search.isBlank()
                 ? null
                 : search.trim();
-        return repository.search(minDurationMs, normalizedSeverity, normalizedSearch, pageable);
+        if (normalizedSearch != null && normalizedSeverity != null) {
+            return repository.searchBySeverity(minDurationMs, normalizedSeverity, normalizedSearch, pageable);
+        }
+        if (normalizedSearch != null) {
+            return repository.search(minDurationMs, normalizedSearch, pageable);
+        }
+        if (normalizedSeverity != null) {
+            return repository.findByDurationMsGreaterThanEqualAndSeverity(
+                    minDurationMs,
+                    normalizedSeverity,
+                    pageable
+            );
+        }
+        return repository.findByDurationMsGreaterThanEqual(minDurationMs, pageable);
     }
 
     @Transactional(readOnly = true)

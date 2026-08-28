@@ -57,7 +57,7 @@ type AdminStoreValue = {
   rejectAssessment: (id: string, reason: string) => Promise<boolean>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
-  updateOperationSettings: (input: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) => Promise<boolean>;
+  updateOperationSettings: (input: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => Promise<boolean>;
 };
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
@@ -70,6 +70,7 @@ const defaultSettings: GymSettings = {
   lateBookingMinutes: 0,
   cancellationHours: 0,
   noShowDeductsSession: true,
+  publishAnytime: false,
   publishDayOffset: -1,
   publishStartTime: '18:00',
   publishEndTime: '22:00',
@@ -265,9 +266,10 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           lateBookingMinutes: remoteSettings.bookingLockMinutes,
           cancellationHours: remoteSettings.bookingLockMinutes / 60,
           noShowDeductsSession: remoteSettings.noShowDeductsSession,
+          publishAnytime: remoteSettings.publishAnytime ?? false,
           publishDayOffset: remoteSettings.publishDayOffset ?? -1,
-          publishStartTime: remoteSettings.publishStartTime?.slice(0, 5) ?? '18:00',
-          publishEndTime: remoteSettings.publishEndTime?.slice(0, 5) ?? '22:00',
+          publishStartTime: remoteSettings.publishStartTime?.slice(0, 5) ?? null,
+          publishEndTime: remoteSettings.publishEndTime?.slice(0, 5) ?? null,
         });
         setAuditLogs(remoteAuditLogs.map(auditLogFromApi));
         setNotifications(remoteNotifications);
@@ -310,7 +312,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     const updated = await backend.markNotificationRead(id);
     setNotifications((items) => items.map((item) => item.id === id ? updated : item));
   };
-  const updateOperationSettings = async (input: { publishDayOffset: number; publishStartTime: string; publishEndTime: string }) => {
+  const updateOperationSettings = async (input: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => {
     if (!activeBranchId) {
       toast.error('Chưa tìm thấy chi nhánh đang vận hành');
       return false;
@@ -319,6 +321,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       const updated = await backend.updateOperationSettings(activeBranchId, input);
       setSettings((current) => ({
         ...current,
+        publishAnytime: updated.publishAnytime ?? input.publishAnytime,
         publishDayOffset: updated.publishDayOffset ?? input.publishDayOffset,
         publishStartTime: updated.publishStartTime?.slice(0, 5) ?? input.publishStartTime,
         publishEndTime: updated.publishEndTime?.slice(0, 5) ?? input.publishEndTime,

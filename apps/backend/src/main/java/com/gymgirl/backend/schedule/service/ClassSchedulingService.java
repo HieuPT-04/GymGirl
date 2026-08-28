@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.booking.entity.Booking;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingDemandRow;
@@ -58,6 +60,7 @@ public class ClassSchedulingService {
     private final BookingProperties bookingProperties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
 
     @Transactional
     public ClassSessionResponse createSupplementalSession(
@@ -389,7 +392,12 @@ public class ClassSchedulingService {
                 lifecycle.resolve(week.getWeekStart(), week.getStatus(), now),
                 now
         );
-        if (week.getStatus() != ScheduleWeekStatus.SCHEDULING) {
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(week.getBranchId())
+                .orElseGet(() -> new BranchOperationSettings(week.getBranchId()));
+        boolean canSchedule = week.getStatus() == ScheduleWeekStatus.SCHEDULING
+                || (operationSettings.isPublishAnytime()
+                && week.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN);
+        if (!canSchedule) {
             throw new AppException(ErrorCode.SCHEDULE_WEEK_NOT_READY);
         }
         return week;

@@ -6,6 +6,7 @@ export const MOCK_SESSION: AuthSession = {
   refreshToken: 'local-demo-refresh',
   accessExpiresAt: '2099-01-01T00:00:00.000Z',
   refreshExpiresAt: '2099-01-01T00:00:00.000Z',
+  passwordChangeRequired: false,
 };
 
 export const MOCK_CUSTOMER_PROFILE = {

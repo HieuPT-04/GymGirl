@@ -1,0 +1,3 @@
+ALTER TABLE user_accounts
+    ADD COLUMN IF NOT EXISTS password_hash VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS password_change_required BOOLEAN NOT NULL DEFAULT TRUE;

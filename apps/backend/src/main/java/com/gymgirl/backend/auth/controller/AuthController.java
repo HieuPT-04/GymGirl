@@ -1,14 +1,12 @@
 package com.gymgirl.backend.auth.controller;
 
+import com.gymgirl.backend.auth.dto.request.ChangePasswordRequest;
+import com.gymgirl.backend.auth.dto.request.LoginRequest;
 import com.gymgirl.backend.auth.dto.request.LogoutRequest;
-import com.gymgirl.backend.auth.dto.request.OtpRequest;
-import com.gymgirl.backend.auth.dto.request.OtpVerifyRequest;
 import com.gymgirl.backend.auth.dto.request.RefreshTokenRequest;
-import com.gymgirl.backend.auth.dto.response.OtpChallengeResponse;
 import com.gymgirl.backend.auth.dto.response.TokenResponse;
 import com.gymgirl.backend.auth.service.AuthService;
 import com.gymgirl.backend.common.api.ApiResponse;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,20 +24,18 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @PostMapping("/otp/request")
-    public ApiResponse<OtpChallengeResponse> requestOtp(
-            @Valid @RequestBody OtpRequest request,
-            HttpServletRequest servletRequest
-    ) {
-        return ApiResponse.success(
-                "Đã tạo yêu cầu OTP",
-                authService.requestOtp(request, servletRequest.getRemoteAddr())
-        );
+    @PostMapping("/login")
+    public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ApiResponse.success("Đăng nhập thành công", authService.login(request));
     }
 
-    @PostMapping("/otp/verify")
-    public ApiResponse<TokenResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request) {
-        return ApiResponse.success("Đăng nhập thành công", authService.verifyOtp(request));
+    @PostMapping("/password/change")
+    public ApiResponse<Void> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        authService.changePassword(UUID.fromString(jwt.getSubject()), request);
+        return ApiResponse.success("Đã đổi mật khẩu", null);
     }
 
     @PostMapping("/refresh")

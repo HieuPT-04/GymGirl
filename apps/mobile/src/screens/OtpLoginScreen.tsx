@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -56,52 +56,28 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
   const { height } = useWindowDimensions();
   const [phone, setPhone] = useState('');
   const [phoneFocused, setPhoneFocused] = useState(false);
-  const [challengeId, setChallengeId] = useState<string | null>(null);
-  const [resendAvailableAt, setResendAvailableAt] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [code, setCode] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pendingSession, setPendingSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
-  const resendSeconds = resendAvailableAt
-    ? Math.max(0, Math.ceil((new Date(resendAvailableAt).getTime() - now) / 1000))
-    : 0;
-  const cardTopSpacing = Math.max(172, Math.min(height * 0.215, 210));
+  const cardTopSpacing = Math.max(54, Math.min(height * 0.12, 112));
 
-  useEffect(() => {
-    if (!challengeId || resendSeconds <= 0) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [challengeId, resendSeconds]);
-
-  const requestCode = async () => {
+  const login = async () => {
     if (phone.trim().length < 9) {
-      setMessage('Nhập số điện thoại hợp lệ để nhận mã OTP.');
+      setMessage('Nhập số điện thoại hợp lệ.');
+      return;
+    }
+    if (passwordVisible && password.length < 6) {
+      setMessage('Nhập mật khẩu ít nhất 6 ký tự.');
       return;
     }
     setLoading(true);
     setMessage('');
     try {
-      const challenge = await backend.requestOtp(phone.trim(), mobileDeviceId);
-      setChallengeId(challenge.challengeId);
-      setResendAvailableAt(challenge.resendAvailableAt);
-      setNow(Date.now());
-      setMessage(__DEV__ ? 'Mã OTP đã được tạo. Mã dùng trong môi trường dev là 123456.' : 'Mã OTP đã được gửi. Nhập mã để tiếp tục.');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Không thể gửi OTP.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const verifyCode = async () => {
-    if (!challengeId || code.trim().length < 4) {
-      setMessage('Nhập mã OTP bạn vừa nhận.');
-      return;
-    }
-    setLoading(true);
-    setMessage('');
-    try {
-      const session = await backend.verifyOtp(challengeId, code.trim(), mobileDeviceId);
+      const session = await backend.login(phone.trim(), passwordVisible ? password : null, mobileDeviceId);
       const account = await backend.me(session);
       if (!account.roles.includes(backendRoleFor(role))) {
         try {
@@ -112,50 +88,69 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
         setMessage(`Số điện thoại này không có quyền ${roleLabel[role].toLowerCase()}. Hãy quay lại chọn đúng vai trò.`);
         return;
       }
+      if (session.passwordChangeRequired || account.passwordChangeRequired) {
+        setPendingSession(session);
+        setMessage('Đăng nhập lần đầu: đổi mật khẩu mới để tiếp tục.');
+        return;
+      }
       onSuccess(session);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Mã OTP không hợp lệ.');
+      const errorMessage = error instanceof Error ? error.message : 'Không đăng nhập được.';
+      if (errorMessage.includes('vui lòng nhập mật khẩu')) {
+        setPasswordVisible(true);
+      }
+      setMessage(errorMessage);
     } finally {
       setLoading(false);
     }
   };
 
-  const resetPhone = () => {
-    setChallengeId(null);
-    setResendAvailableAt(null);
-    setCode('');
+  const changePassword = async () => {
+    if (!pendingSession) return;
+    if (newPassword.length < 6) {
+      setMessage('Mật khẩu mới phải ít nhất 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setMessage('Nhập lại mật khẩu mới chưa khớp.');
+      return;
+    }
+    setLoading(true);
     setMessage('');
+    try {
+      await backend.changePassword(passwordVisible ? password : null, newPassword, pendingSession);
+      onSuccess({ ...pendingSession, passwordChangeRequired: false });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không đổi được mật khẩu.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={styles.keyboardView} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView
+      style={styles.keyboardView}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+    >
         <ScrollView
           bounces={false}
+          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { paddingTop: cardTopSpacing }]}
         >
           <View style={styles.card}>
             <View style={styles.userIcon}><UserIcon /></View>
-            <Text style={styles.title}>{challengeId ? 'Nhập mã OTP' : role === 'customer' ? 'Khách Hàng' : 'PT'}</Text>
+            <Text style={styles.title}>{pendingSession ? 'Đổi mật khẩu' : role === 'customer' ? 'Khách Hàng' : 'PT'}</Text>
             <Text style={styles.copy}>
-              {challengeId ? 'Nhập mã xác thực vừa được gửi đến số điện thoại của bạn.' : 'Vui lòng nhập số điện thoại để nhận mã OTP'}
+              {pendingSession ? 'Tạo mật khẩu riêng cho tài khoản trước khi sử dụng.' : passwordVisible ? 'Nhập số điện thoại và mật khẩu đã tạo.' : 'Lần đầu đăng nhập chỉ cần số điện thoại.'}
             </Text>
 
             <View style={styles.form}>
-              <Text style={styles.label}>{challengeId ? 'Mã OTP' : 'Số điện thoại'}</Text>
-              {challengeId ? (
-                <TextInput
-                  value={code}
-                  onChangeText={setCode}
-                  placeholder="Nhập mã OTP"
-                  placeholderTextColor="#B3ACAE"
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  editable={!loading}
-                  style={styles.input}
-                />
-              ) : (
+              {!pendingSession ? (
+                <>
+                <Text style={styles.label}>Số điện thoại</Text>
                 <View style={[styles.phoneInput, phoneFocused && styles.inputFocused]}>
                   <View style={styles.phoneIcon}><PhoneIcon /></View>
                   <TextInput
@@ -165,39 +160,80 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
                     onBlur={() => setPhoneFocused(false)}
                     placeholder="090 123 4567"
                     placeholderTextColor="#B3ACAE"
-                    keyboardType="phone-pad"
-                    textContentType="telephoneNumber"
-                    autoComplete="tel"
-                    editable={!loading}
-                    style={styles.phoneField}
-                  />
+                  keyboardType="phone-pad"
+                  textContentType="telephoneNumber"
+                  autoComplete="tel"
+                  returnKeyType="next"
+                  editable={!loading}
+                  style={styles.phoneField}
+                />
                 </View>
+                {passwordVisible ? <>
+                  <Text style={[styles.label, styles.passwordLabel]}>Mật khẩu</Text>
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Nhập mật khẩu"
+                    placeholderTextColor="#B3ACAE"
+                    secureTextEntry
+                    textContentType="password"
+                    autoComplete="password"
+                    returnKeyType="done"
+                    selectTextOnFocus
+                    onSubmitEditing={() => void login()}
+                    editable={!loading}
+                    style={styles.input}
+                  />
+                </> : null}
+                </>
+              ) : (
+                <>
+                <Text style={styles.label}>Mật khẩu mới</Text>
+                <TextInput
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="Nhập mật khẩu mới"
+                  placeholderTextColor="#B3ACAE"
+                  secureTextEntry
+                  textContentType="newPassword"
+                  autoComplete="password-new"
+                  returnKeyType="next"
+                  editable={!loading}
+                  style={styles.input}
+                />
+                <Text style={[styles.label, styles.passwordLabel]}>Nhập lại mật khẩu mới</Text>
+                <TextInput
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  placeholder="Nhập lại mật khẩu mới"
+                  placeholderTextColor="#B3ACAE"
+                  secureTextEntry
+                  textContentType="newPassword"
+                  autoComplete="password-new"
+                  returnKeyType="done"
+                  onSubmitEditing={() => void changePassword()}
+                  editable={!loading}
+                  style={styles.input}
+                />
+                </>
               )}
             </View>
 
             {message ? <Text style={styles.message}>{message}</Text> : null}
 
             <PressScale
-              onPress={challengeId ? verifyCode : requestCode}
+              onPress={pendingSession ? changePassword : login}
               disabled={loading}
               containerStyle={styles.primaryContainer}
               style={[styles.primary, loading && styles.disabled]}
             >
               <ButtonGradient />
-              {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryText}>{challengeId ? 'Xác nhận & vào ứng dụng' : 'Gửi mã OTP'}</Text>}
+              {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryText}>{pendingSession ? 'Tạo mật khẩu & vào app' : passwordVisible ? 'Đăng nhập' : 'Tiếp tục'}</Text>}
             </PressScale>
 
-            {challengeId ? (
-              <View style={styles.secondaryActions}>
-                <PressScale onPress={requestCode} disabled={loading || resendSeconds > 0} style={[styles.textButton, resendSeconds > 0 && styles.disabled]}>
-                  <Text style={styles.textButtonLabel}>{resendSeconds > 0 ? `Gửi lại sau ${resendSeconds}s` : 'Gửi lại mã OTP'}</Text>
-                </PressScale>
-              </View>
-            ) : null}
-
-            <PressScale onPress={challengeId ? resetPhone : onBack} style={styles.back}>
+            <PressScale onPress={onBack} style={styles.back}>
               <Text style={styles.backArrow}>←</Text>
-              <Text style={styles.backText}>{challengeId ? 'Đổi số điện thoại' : 'Quay lại chọn vai trò'}</Text>
+              <Text style={styles.backText}>Quay lại chọn vai trò</Text>
             </PressScale>
           </View>
         </ScrollView>
@@ -207,7 +243,7 @@ export function OtpLoginScreen({ role, onBack, onSuccess }: { role: MobileRole; 
 
 const styles = StyleSheet.create({
   keyboardView: { flex: 1 },
-  scrollContent: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 72 },
+  scrollContent: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 260 },
   card: {
     width: '100%',
     maxWidth: 382,
@@ -230,6 +266,7 @@ const styles = StyleSheet.create({
   copy: { color: '#777270', fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 285, alignSelf: 'center', marginTop: 7 },
   form: { marginTop: 24 },
   label: { color: '#202020', fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, marginBottom: 8 },
+  passwordLabel: { marginTop: 14 },
   phoneInput: { height: 56, borderRadius: 16, borderWidth: 1, borderColor: '#F3CDD7', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   inputFocused: { borderColor: '#E83E6F', borderWidth: 1.5 },
   phoneIcon: { width: 48, alignItems: 'center', justifyContent: 'center' },

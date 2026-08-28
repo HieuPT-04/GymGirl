@@ -31,6 +31,12 @@ public class UserAccount {
     @Column(nullable = false)
     String status;
 
+    @Column(name = "password_hash")
+    String passwordHash;
+
+    @Column(name = "password_change_required", nullable = false)
+    boolean passwordChangeRequired = true;
+
     @Version
     long version;
 
@@ -59,5 +65,10 @@ public class UserAccount {
 
     public void changeActiveStatus(boolean active) {
         status = active ? "ACTIVE" : "INACTIVE";
+    }
+
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.passwordChangeRequired = false;
     }
 }

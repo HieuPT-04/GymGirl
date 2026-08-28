@@ -6,6 +6,7 @@ import java.util.UUID;
 public record MeResponse(
         UUID id,
         String phone,
-        List<String> roles
+        List<String> roles,
+        boolean passwordChangeRequired
 ) {
 }
