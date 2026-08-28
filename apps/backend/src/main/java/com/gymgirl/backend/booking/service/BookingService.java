@@ -16,6 +16,8 @@ import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.booking.repository.BookingCreateRequestRepository;
 import com.gymgirl.backend.booking.repository.BookingRescheduleRequestRepository;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.coach.entity.Coach;
 import com.gymgirl.backend.coach.repository.CoachRepository;
@@ -36,6 +38,7 @@ import com.gymgirl.backend.schedule.service.ScheduleWeekLifecycle;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
@@ -68,6 +71,7 @@ public class BookingService {
     private final AccessControlService accessControlService;
     private final BookingMapper bookingMapper;
     private final BookingProperties bookingProperties;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
     private final AuditLogService auditLogService;
     private final UserNotificationService notificationService;
     private final ObjectMapper objectMapper;
@@ -112,7 +116,7 @@ public class BookingService {
         }
 
         Instant now = clock.instant();
-        validateSlot(request.startsAt(), now);
+        validateSlot(customerPackage.getBranchId(), request.startsAt(), now);
         var localDate = request.startsAt()
                 .atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
                 .toLocalDate();
@@ -284,7 +288,6 @@ public class BookingService {
         )) {
             throw new AppException(ErrorCode.BOOKING_RESCHEDULE_LOCKED);
         }
-        validateSlot(request.startsAt(), now);
         if (original.getStartsAt().equals(request.startsAt())) {
             throw new AppException(ErrorCode.BOOKING_RESCHEDULE_SAME_SLOT);
         }
@@ -300,6 +303,7 @@ public class BookingService {
                 .orElseThrow(() -> new AppException(
                         ErrorCode.CUSTOMER_PACKAGE_INACTIVE
                 ));
+        validateSlot(customerPackage.getBranchId(), request.startsAt(), now);
         var targetDate = request.startsAt()
                 .atZone(ScheduleWeekLifecycle.BUSINESS_ZONE)
                 .toLocalDate();
@@ -426,18 +430,24 @@ public class BookingService {
         );
     }
 
-    private void validateSlot(Instant startsAt, Instant now) {
+    private void validateSlot(UUID branchId, Instant startsAt, Instant now) {
         if (startsAt.isBefore(now.plus(bookingProperties.lockMinutes(), ChronoUnit.MINUTES))) {
             throw new AppException(ErrorCode.BOOKING_SLOT_LOCKED);
         }
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        LocalTime openingStart = operationSettings.getOpeningStart();
+        LocalTime openingEnd = operationSettings.getOpeningEnd();
         ZonedDateTime local = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         if (local.getMinute() != 0
                 || local.getSecond() != 0
                 || local.getNano() != 0
-                || local.toLocalTime().isBefore(bookingProperties.openingStart())
-                || local.toLocalTime().plusHours(1).isAfter(
-                        bookingProperties.openingEnd()
-                )) {
+                || local.toLocalTime().isBefore(openingStart)
+                || local.toLocalTime().plusHours(1).isAfter(openingEnd)) {
             throw new AppException(ErrorCode.BOOKING_SLOT_INVALID_TIME);
         }
     }

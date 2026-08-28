@@ -33,6 +33,7 @@ import com.gymgirl.backend.schedule.repository.ScheduleWeekRepository;
 import com.gymgirl.backend.schedule.repository.SupplementalClassCreateRequestRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
@@ -111,7 +112,7 @@ public class ClassSchedulingService {
             throw new AppException(ErrorCode.SUPPLEMENTAL_CLASS_WEEK_NOT_OPEN);
         }
         requireSlotInWeek(week, request.startsAt());
-        validateSupplementalSlot(request.startsAt(), now);
+        validateSupplementalSlot(week.getBranchId(), request.startsAt(), now);
 
         String planCode = request.planCode().trim();
         var plan = packagePlanRepository
@@ -313,11 +314,15 @@ public class ClassSchedulingService {
                 .orElseThrow(() -> new AppException(
                         ErrorCode.CLASS_SESSION_NOT_FOUND
                 ));
-        ScheduleWeek week = requireSchedulingWeek(
+        Instant now = clock.instant();
+        ScheduleWeek week = requireCoachAssignmentWeek(
                 actorId,
                 session.getScheduleWeekId(),
-                clock.instant()
+                now
         );
+        if (session.getStatus() == ClassSessionStatus.CLOSED) {
+            throw new AppException(ErrorCode.CLASS_SESSION_ALREADY_CLOSED);
+        }
         if (!coachRepository.isAvailableForSlot(
                 coachId,
                 session.getBranchId(),
@@ -336,11 +341,17 @@ public class ClassSchedulingService {
             throw new AppException(ErrorCode.COACH_SCHEDULE_CONFLICT);
         }
         UUID previousCoachId = session.getCoachId();
-        session.assignCoach(coachId, clock.instant());
+        session.assignCoach(coachId, now);
+        if (week.getStatus() == ScheduleWeekStatus.PUBLISHED
+                || week.getStatus() == ScheduleWeekStatus.IN_PROGRESS) {
+            notifyEmergencyCoachChange(week, session, previousCoachId, coachId);
+        }
         audit(
                 actorId,
                 week,
-                "CLASS_SESSION_COACH_ASSIGNED",
+                previousCoachId == null
+                        ? "CLASS_SESSION_COACH_ASSIGNED"
+                        : "CLASS_SESSION_COACH_REASSIGNED",
                 session.getId(),
                 objectMapper.valueToTree(Map.of(
                         "previousCoachId",
@@ -350,6 +361,78 @@ public class ClassSchedulingService {
                 ))
         );
         return response(session);
+    }
+
+    private ScheduleWeek requireCoachAssignmentWeek(
+            UUID actorId,
+            UUID scheduleWeekId,
+            Instant now
+    ) {
+        ScheduleWeek week = scheduleWeekRepository.findByIdForUpdate(scheduleWeekId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.SCHEDULE_WEEK_NOT_FOUND
+                ));
+        accessControlService.requireAdminBranchAccess(actorId, week.getBranchId());
+        week.synchronize(
+                lifecycle.resolve(week.getWeekStart(), week.getStatus(), now),
+                now
+        );
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(week.getBranchId())
+                .orElseGet(() -> new BranchOperationSettings(week.getBranchId()));
+        boolean canSchedule = week.getStatus() == ScheduleWeekStatus.SCHEDULING
+                || (operationSettings.isPublishAnytime()
+                && week.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN)
+                || week.getStatus() == ScheduleWeekStatus.PUBLISHED
+                || week.getStatus() == ScheduleWeekStatus.IN_PROGRESS;
+        if (!canSchedule) {
+            throw new AppException(ErrorCode.SCHEDULE_WEEK_NOT_READY);
+        }
+        return week;
+    }
+
+    private void notifyEmergencyCoachChange(
+            ScheduleWeek week,
+            ClassSession session,
+            UUID previousCoachId,
+            UUID coachId
+    ) {
+        coachRepository.findById(coachId)
+                .ifPresent(coach -> notificationService.create(
+                        coach.getUserAccount().getId(),
+                        week.getBranchId(),
+                        "CLASS_SESSION_EMERGENCY_REASSIGNED",
+                        "Bạn có lớp thay thế",
+                        "Admin vừa chuyển một lớp đã công bố sang bạn phụ trách.",
+                        "ClassSession",
+                        session.getId().toString()
+                ));
+        if (previousCoachId != null && !previousCoachId.equals(coachId)) {
+            coachRepository.findById(previousCoachId)
+                    .ifPresent(coach -> notificationService.create(
+                            coach.getUserAccount().getId(),
+                            week.getBranchId(),
+                            "CLASS_SESSION_EMERGENCY_UNASSIGNED",
+                            "Lớp đã được chuyển PT",
+                            "Admin đã chuyển lớp này sang PT thay thế.",
+                            "ClassSession",
+                            session.getId().toString()
+                    ));
+        }
+        bookingRepository.findAllByClassSessionIdOrderByCreatedAtAsc(session.getId())
+                .stream()
+                .filter(booking -> booking.getStatus() == BookingStatus.ASSIGNED
+                        || booking.getStatus() == BookingStatus.CHECKED_IN)
+                .forEach(booking -> customerRepository
+                        .findUserAccountIdByCustomerId(booking.getCustomerId())
+                        .ifPresent(userAccountId -> notificationService.create(
+                                userAccountId,
+                                week.getBranchId(),
+                                "CLASS_SESSION_COACH_CHANGED",
+                                "Lịch tập có cập nhật PT",
+                                "Phòng gym đã đổi PT phụ trách buổi tập của bạn.",
+                                "Booking",
+                                booking.getId().toString()
+                        )));
     }
 
     @Transactional
@@ -420,18 +503,24 @@ public class ClassSchedulingService {
         }
     }
 
-    private void validateSupplementalSlot(Instant startsAt, Instant now) {
+    private void validateSupplementalSlot(UUID branchId, Instant startsAt, Instant now) {
         if (!startsAt.isAfter(now)) {
             throw new AppException(ErrorCode.SUPPLEMENTAL_CLASS_SLOT_STARTED);
         }
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        LocalTime openingStart = operationSettings.getOpeningStart();
+        LocalTime openingEnd = operationSettings.getOpeningEnd();
         var local = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
         if (local.getMinute() != 0
                 || local.getSecond() != 0
                 || local.getNano() != 0
-                || local.toLocalTime().isBefore(bookingProperties.openingStart())
-                || local.toLocalTime().plusHours(1).isAfter(
-                        bookingProperties.openingEnd()
-                )) {
+                || local.toLocalTime().isBefore(openingStart)
+                || local.toLocalTime().plusHours(1).isAfter(openingEnd)) {
             throw new AppException(ErrorCode.BOOKING_SLOT_INVALID_TIME);
         }
     }

@@ -22,12 +22,21 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
             FROM UserAccount account
             JOIN account.roles role
             WHERE account.status = 'ACTIVE'
+              AND role.code IN :roleCodes
+            """)
+    List<UserAccount> findAllActiveByRoleCodes(List<String> roleCodes);
+
+    @Query("""
+            SELECT DISTINCT account
+            FROM UserAccount account
+            JOIN account.roles role
+            WHERE account.status = 'ACTIVE'
               AND NOT EXISTS (
                   SELECT adminRole.id
                   FROM UserAccount sameAccount
                   JOIN sameAccount.roles adminRole
                   WHERE sameAccount.id = account.id
-                    AND adminRole.code = 'ADMIN'
+                    AND adminRole.code IN ('ADMIN', 'RECEPTIONIST')
               )
             """)
     List<UserAccount> findAllActiveNonAdminAccounts();

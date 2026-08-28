@@ -30,6 +30,12 @@ public class BranchOperationSettings {
     @Column(name = "publish_end_time")
     LocalTime publishEndTime;
 
+    @Column(name = "opening_start", nullable = false)
+    LocalTime openingStart;
+
+    @Column(name = "opening_end", nullable = false)
+    LocalTime openingEnd;
+
     @Column(name = "publish_anytime", nullable = false)
     boolean publishAnytime;
 
@@ -41,8 +47,25 @@ public class BranchOperationSettings {
         this.publishDayOffset = -1;
         this.publishStartTime = LocalTime.of(18, 0);
         this.publishEndTime = LocalTime.of(22, 0);
+        this.openingStart = LocalTime.of(5, 0);
+        this.openingEnd = LocalTime.of(22, 0);
         this.publishAnytime = false;
         this.updatedAt = Instant.now();
+    }
+
+    public void applyDefaultOpeningHours(LocalTime startTime, LocalTime endTime) {
+        if (openingStart == null) {
+            openingStart = startTime;
+        }
+        if (openingEnd == null) {
+            openingEnd = endTime;
+        }
+    }
+
+    public void updateOpeningHours(LocalTime startTime, LocalTime endTime, Instant now) {
+        this.openingStart = startTime;
+        this.openingEnd = endTime;
+        this.updatedAt = now;
     }
 
     public void updatePublishWindow(boolean anytime, Integer dayOffset, LocalTime startTime, LocalTime endTime, Instant now) {

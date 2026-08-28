@@ -7,7 +7,19 @@ export type SlotStatus = 'available' | 'busy' | 'full' | 'unavailable';
 export type PtScheduleStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'PUBLISHED' | 'CANCELLED';
 export type PtEmploymentType = CoachEmploymentType;
 export type PtEmploymentChangeRequest = { target: PtEmploymentType; status: 'PENDING' };
-export type PtScheduleChangeRequest = { id: string; type: 'AVAILABILITY' | 'SHIFT_CHANGE'; day: string; slots: string[]; status: 'PENDING' };
+export type PtScheduleChangeRequest = {
+  id: string;
+  type: 'AVAILABILITY' | 'SHIFT_CHANGE';
+  day: string;
+  slots: string[];
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  startsAt?: string;
+  endsAt?: string;
+  reason?: string;
+  createdAt?: string;
+  reviewedAt?: string | null;
+  reviewReason?: string | null;
+};
 export type PtWorkSchedule = Record<string, string[]>;
 export type ClassSessionHistory = { id: string; date: string; time: string; packageName: string; coach: string; attended: number; noShow: number; note: string; completedAt: string; sourceClassId?: string; members: { id: string; name: string; status: 'CHECKED_IN' | 'NO_SHOW' }[]; adjustments?: { at: string; reason: string }[] };
 

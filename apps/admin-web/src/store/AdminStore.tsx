@@ -39,6 +39,7 @@ type AdminStoreValue = {
   settings: GymSettings;
   scheduleStatus: ScheduleStatus;
   operationWeek: OperationDay[];
+  demandScheduleWeekId: string;
   scheduleWeekViews: ScheduleWeekView[];
   addCustomer: (input: CreateCustomerInput) => Promise<boolean>;
   addCoach: (input: CreateCoachInput) => Promise<boolean>;
@@ -47,6 +48,7 @@ type AdminStoreValue = {
   setCustomerStatus: (id: string, status: Customer['status']) => Promise<void>;
   setPackageStatus: (id: string, status: CustomerPackage['status']) => Promise<void>;
   reviewCoachChangeRequest: (id: string, decision: 'APPROVED' | 'REJECTED', reason: string) => Promise<boolean>;
+  reassignClassCoach: (classSessionId: string, coachId: string, scheduleWeekId?: string) => Promise<boolean>;
   assignCoach: (date: string, startTime: string, coachId: string, packageType: PackageType) => Promise<boolean>;
   removeAssignment: (id: string) => Promise<void>;
   reopenClassSession: (id: string, reason: string) => Promise<boolean>;
@@ -57,7 +59,7 @@ type AdminStoreValue = {
   rejectAssessment: (id: string, reason: string) => Promise<boolean>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
-  updateOperationSettings: (input: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => Promise<boolean>;
+  updateOperationSettings: (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => Promise<boolean>;
 };
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
@@ -188,6 +190,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const [scheduleStatus, setScheduleStatus] = useState<ScheduleStatus>('DRAFT');
   const [activeBranchId, setActiveBranchId] = useState('');
   const [activeScheduleWeekId, setActiveScheduleWeekId] = useState('');
+  const [demandScheduleWeekId, setDemandScheduleWeekId] = useState('');
   const [operationWeek, setOperationWeek] = useState<OperationDay[]>([]);
   const [scheduleWeekViews, setScheduleWeekViews] = useState<ScheduleWeekView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -228,8 +231,11 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           backend.operationSettings(branch.id),
           backend.notifications(),
         ]);
-        const planningStatuses = ['PT_AVAILABILITY_OPEN', 'PREPARING_CUSTOMER_BOOKING', 'CUSTOMER_BOOKING_OPEN', 'SCHEDULING'];
-        const planningWeek = [...weeks].reverse().find((item) => planningStatuses.includes(item.status))
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+        const planningStatuses = ['PREPARING_CUSTOMER_BOOKING', 'CUSTOMER_BOOKING_OPEN', 'SCHEDULING'];
+        const planningWeek = weeks.find((item) => item.weekStart > today && planningStatuses.includes(item.status))
+          ?? weeks.find((item) => planningStatuses.includes(item.status))
+          ?? weeks.find((item) => item.weekStart > today && item.status !== 'PUBLISHED' && item.status !== 'IN_PROGRESS' && item.status !== 'COMPLETED')
           ?? weeks.at(-1);
         if (planningWeek) setOperationWeek(buildOperationWeek(planningWeek.weekStart));
         const [allOperations, remoteBookingDemands] = await Promise.all([
@@ -257,6 +263,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         setAssessments(remoteAssessments.map(assessmentFromApi));
         setCoachChangeRequests(remoteCoachChangeRequests);
         setBookingDemands(remoteBookingDemands);
+        setDemandScheduleWeekId(planningWeek?.id ?? '');
         setSettings({
           gymName: remoteSettings.gymName,
           phone: remoteSettings.phone ?? '',
@@ -312,7 +319,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     const updated = await backend.markNotificationRead(id);
     setNotifications((items) => items.map((item) => item.id === id ? updated : item));
   };
-  const updateOperationSettings = async (input: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => {
+  const updateOperationSettings = async (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => {
     if (!activeBranchId) {
       toast.error('Chưa tìm thấy chi nhánh đang vận hành');
       return false;
@@ -321,12 +328,14 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
       const updated = await backend.updateOperationSettings(activeBranchId, input);
       setSettings((current) => ({
         ...current,
+        openHour: Number(updated.openingStart.slice(0, 2)),
+        closeHour: Number(updated.openingEnd.slice(0, 2)),
         publishAnytime: updated.publishAnytime ?? input.publishAnytime,
         publishDayOffset: updated.publishDayOffset ?? input.publishDayOffset,
         publishStartTime: updated.publishStartTime?.slice(0, 5) ?? input.publishStartTime,
         publishEndTime: updated.publishEndTime?.slice(0, 5) ?? input.publishEndTime,
       }));
-      toast.success('Đã cập nhật khung giờ công bố lịch');
+      toast.success('Đã cập nhật cấu hình và đồng bộ giờ vận hành');
       return true;
     } catch (error) {
       toast.error(apiErrorMessage(error));
@@ -690,6 +699,39 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const reassignClassCoach = async (classSessionId: string, coachId: string, scheduleWeekId?: string) => {
+    const coach = coaches.find((item) => item.id === coachId);
+    if (!coach) {
+      toast.error('Không tìm thấy PT thay thế');
+      return false;
+    }
+    const refreshWeekId = scheduleWeekId ?? activeScheduleWeekId;
+    if (!refreshWeekId || !activeBranchId) {
+      toast.error('Chưa tìm thấy tuần vận hành trên Backend');
+      return false;
+    }
+    try {
+      await backend.assignClassCoach(classSessionId, coachId);
+      const [operations, requests] = await Promise.all([
+        backend.scheduleOperations(refreshWeekId),
+        backend.coachChangeRequests(activeBranchId),
+      ]);
+      if (refreshWeekId === activeScheduleWeekId) {
+        applyOperations(operations);
+      }
+      const nextView = scheduleWeekViewFromApi(operations);
+      setScheduleWeekViews((items) => items.map((item) =>
+        item.id === refreshWeekId ? nextView : item));
+      setCoachChangeRequests(requests);
+      log('Đổi PT xử lý nghỉ đột xuất', coach.name, `Lớp ${classSessionId.slice(0, 8)} đã chuyển sang PT thay thế.`);
+      toast.success('Đã đổi PT thay thế');
+      return true;
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+      return false;
+    }
+  };
+
   const publishSchedule = async () => {
     const blockedBookings = bookings.filter((booking) => activeBooking(booking) && !bookingCanTrain(booking));
     if (blockedBookings.length) {
@@ -855,7 +897,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unreadNotificationCount = notifications.filter((item) => !item.readAt).length;
-  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead, updateOperationSettings }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, scheduleWeekViews, activeBranchId]);
+  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, reassignClassCoach, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead, updateOperationSettings }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, activeBranchId]);
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#faf7f5] p-5">

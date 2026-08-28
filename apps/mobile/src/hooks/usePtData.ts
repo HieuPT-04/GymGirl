@@ -42,6 +42,7 @@ export function usePtData(
   const [employmentType, setEmploymentType] = useState<PtEmploymentType>("PART_TIME");
   const [employmentRequest, setEmploymentRequest] = useState<PtEmploymentChangeRequest | null>(null);
   const [scheduleRequest, setScheduleRequest] = useState<PtScheduleChangeRequest | null>(null);
+  const [scheduleRequests, setScheduleRequests] = useState<PtScheduleChangeRequest[]>([]);
   const [partTimeSchedule, setPartTimeSchedule] = useState<PtWorkSchedule>({});
   const [availabilityRanges, setAvailabilityRanges] = useState<BackendCoachTimeRange[]>([]);
   const [scheduleDays, setScheduleDays] = useState<WeekDay[]>(weekDays);
@@ -100,6 +101,24 @@ export function usePtData(
         const pendingLeave = changeRequests.find(
           (item) => item.status === "PENDING" && item.type === "LEAVE",
         );
+        const leaveRequests = changeRequests
+          .filter((item) => item.type === "LEAVE")
+          .map((item) => ({
+            id: item.id,
+            type: "SHIFT_CHANGE" as const,
+            day: item.startsAt ? vietnamWeekday(item.startsAt) : "Ngày nghỉ",
+            slots:
+              item.startsAt && item.endsAt
+                ? [`${vietnamTime(item.startsAt)} — ${vietnamTime(item.endsAt)}`]
+                : [],
+            status: item.status,
+            startsAt: item.startsAt ?? undefined,
+            endsAt: item.endsAt ?? undefined,
+            reason: item.reason,
+            createdAt: item.createdAt,
+            reviewedAt: item.reviewedAt ?? null,
+            reviewReason: item.reviewReason ?? null,
+          }));
         setEmploymentRequest(
           pendingEmployment?.targetEmploymentType
             ? { target: pendingEmployment.targetEmploymentType, status: "PENDING" }
@@ -116,9 +135,15 @@ export function usePtData(
                     ? [`${vietnamTime(pendingLeave.startsAt)} — ${vietnamTime(pendingLeave.endsAt)}`]
                     : [],
                 status: "PENDING",
+                startsAt: pendingLeave.startsAt ?? undefined,
+                endsAt: pendingLeave.endsAt ?? undefined,
+                reason: pendingLeave.reason,
+                createdAt: pendingLeave.createdAt,
+                reviewReason: pendingLeave.reviewReason ?? null,
               }
             : null,
         );
+        setScheduleRequests(leaveRequests);
         if (coach.employmentType === "PART_TIME") {
           const targetWeekRanges = targetWeek
             ? ranges.filter((range) => {
@@ -195,6 +220,8 @@ export function usePtData(
     setEmploymentRequest,
     scheduleRequest,
     setScheduleRequest,
+    scheduleRequests,
+    setScheduleRequests,
     partTimeSchedule,
     setPartTimeSchedule,
     availabilityRanges,

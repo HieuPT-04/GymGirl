@@ -5,6 +5,11 @@ import com.gymgirl.backend.access.model.RoleCode;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.booking.entity.Booking;
+import com.gymgirl.backend.booking.model.BookingStatus;
+import com.gymgirl.backend.booking.repository.BookingRepository;
+import com.gymgirl.backend.coach.dto.response.AffectedBookingResponse;
+import com.gymgirl.backend.coach.dto.response.AffectedClassSessionResponse;
 import com.gymgirl.backend.coach.dto.request.CreateCoachChangeRequest;
 import com.gymgirl.backend.coach.dto.response.CoachChangeRequestResponse;
 import com.gymgirl.backend.coach.entity.Coach;
@@ -15,8 +20,11 @@ import com.gymgirl.backend.coach.model.CoachChangeRequestType;
 import com.gymgirl.backend.coach.repository.CoachChangeRequestRepository;
 import com.gymgirl.backend.coach.repository.CoachLeaveRepository;
 import com.gymgirl.backend.coach.repository.CoachRepository;
+import com.gymgirl.backend.customer.entity.Customer;
+import com.gymgirl.backend.customer.repository.CustomerRepository;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.schedule.entity.ClassSession;
 import com.gymgirl.backend.notification.service.UserNotificationService;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
@@ -24,6 +32,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,6 +48,8 @@ public class CoachChangeRequestService {
     private final CoachChangeRequestRepository requestRepository;
     private final CoachRepository coachRepository;
     private final CoachLeaveRepository leaveRepository;
+    private final BookingRepository bookingRepository;
+    private final CustomerRepository customerRepository;
     private final ClassSessionRepository classSessionRepository;
     private final AccessControlService accessControlService;
     private final AuditLogService auditLogService;
@@ -248,7 +262,67 @@ public class CoachChangeRequestService {
                 request.getReviewedBy(),
                 request.getReviewedAt(),
                 request.getReviewReason(),
-                request.getCreatedAt()
+                request.getCreatedAt(),
+                affectedSessions(request)
+        );
+    }
+
+    private List<AffectedClassSessionResponse> affectedSessions(
+            CoachChangeRequest request
+    ) {
+        if (request.getRequestType() != CoachChangeRequestType.LEAVE
+                || request.getStartsAt() == null
+                || request.getEndsAt() == null) {
+            return List.of();
+        }
+        List<ClassSession> sessions = classSessionRepository
+                .findAllByCoachIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThanOrderByStartsAtAsc(
+                        request.getCoachId(),
+                        EnumSet.of(
+                                ClassSessionStatus.DRAFT,
+                                ClassSessionStatus.PUBLISHED,
+                                ClassSessionStatus.IN_PROGRESS
+                        ),
+                        request.getEndsAt(),
+                        request.getStartsAt()
+                );
+        return sessions.stream()
+                .map(this::affectedSession)
+                .toList();
+    }
+
+    private AffectedClassSessionResponse affectedSession(ClassSession session) {
+        List<Booking> bookings = bookingRepository.findAllByClassSessionIdOrderByCreatedAtAsc(
+                session.getId()
+        ).stream()
+                .filter(booking -> Set.of(
+                        BookingStatus.ASSIGNED,
+                        BookingStatus.CHECKED_IN,
+                        BookingStatus.COMPLETED
+                ).contains(booking.getStatus()))
+                .toList();
+        Map<UUID, Customer> customers = customerRepository.findAllById(
+                bookings.stream().map(Booking::getCustomerId).toList()
+        ).stream().collect(Collectors.toMap(Customer::getId, Function.identity()));
+        return new AffectedClassSessionResponse(
+                session.getId(),
+                session.getScheduleWeekId(),
+                session.getPlanCode(),
+                session.getCapacity(),
+                session.getStartsAt(),
+                session.getEndsAt(),
+                session.getStatus(),
+                bookings.stream()
+                        .map(booking -> new AffectedBookingResponse(
+                                booking.getId(),
+                                booking.getCustomerId(),
+                                customers.get(booking.getCustomerId()) == null
+                                        ? "Khách hàng"
+                                        : customers.get(booking.getCustomerId()).getFullName(),
+                                booking.getPlanCode(),
+                                booking.getStatus()
+                        ))
+                        .toList()
         );
     }
 

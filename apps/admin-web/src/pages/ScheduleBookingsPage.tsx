@@ -7,7 +7,7 @@ import { Field, Input, SearchInput, Select, Textarea } from '../components/ui/Fo
 import { Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
-import { packageMeta, timeSlots, type PackageType } from '../types/admin';
+import { buildTimeSlots, packageMeta, type PackageType } from '../types/admin';
 import { isCoachAvailable } from '../utils/scheduling';
 import { formatOperationDate, formatOperationWeekRange } from '../utils/week';
 
@@ -16,7 +16,7 @@ const sessionLabel = { SCHEDULED: 'Sắp diễn ra', IN_PROGRESS: 'Đang diễn 
 const packageTypes = Object.keys(packageMeta) as PackageType[];
 
 export function ScheduleBookingsPage() {
-  const { customers, coaches, scheduleRequests, scheduleWeekViews, reopenClassSession, createSupplementalClass } = useAdminStore();
+  const { customers, coaches, scheduleRequests, scheduleWeekViews, settings, reopenClassSession, createSupplementalClass } = useAdminStore();
   const [searchParams] = useSearchParams();
   const requestedDate = searchParams.get('date');
   const requestedSession = searchParams.get('session');
@@ -32,6 +32,7 @@ export function ScheduleBookingsPage() {
   const bookings = selectedWeek?.bookings ?? [];
   const assignments = selectedWeek?.assignments ?? [];
   const operationWeek = selectedWeek?.operationWeek ?? [];
+  const timeSlots = buildTimeSlots(settings.openHour, settings.closeHour);
   const scheduleStatus = selectedWeek?.scheduleStatus ?? 'DRAFT';
   const firstSession = assignments.slice().sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))[0];
   const [selectedDate, setSelectedDate] = useState(requestedDate ?? firstSession?.date ?? operationWeek[0]?.date ?? '');

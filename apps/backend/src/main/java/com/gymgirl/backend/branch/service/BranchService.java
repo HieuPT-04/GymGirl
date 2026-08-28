@@ -2,6 +2,8 @@ package com.gymgirl.backend.branch.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gymgirl.backend.access.model.PermissionCode;
+import com.gymgirl.backend.access.model.RoleCode;
+import com.gymgirl.backend.access.repository.AdminBranchAccessRepository;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
@@ -31,6 +33,7 @@ import org.springframework.util.StringUtils;
 public class BranchService {
 
     private final GymBranchRepository gymBranchRepository;
+    private final AdminBranchAccessRepository adminBranchAccessRepository;
     private final AccessControlService accessControlService;
     private final BranchMapper branchMapper;
     private final AuditLogService auditLogService;
@@ -71,8 +74,15 @@ public class BranchService {
 
     @Transactional(readOnly = true)
     public List<BranchResponse> listAll(UUID actorId) {
-        accessControlService.requirePermission(actorId, PermissionCode.VIEW_ALL_BRANCHES);
+        if (!accessControlService.hasRole(actorId, RoleCode.RECEPTIONIST)) {
+            accessControlService.requirePermission(actorId, PermissionCode.VIEW_ALL_BRANCHES);
+            return gymBranchRepository.findAllByOrderByNameAsc().stream()
+                    .map(branchMapper::toResponse)
+                    .toList();
+        }
+        List<UUID> branchIds = adminBranchAccessRepository.findActiveBranchIdsByAdminId(actorId);
         return gymBranchRepository.findAllByOrderByNameAsc().stream()
+                .filter(branch -> branchIds.contains(branch.getId()))
                 .map(branchMapper::toResponse)
                 .toList();
     }
@@ -87,13 +97,17 @@ public class BranchService {
                 .orElseThrow(() -> new AppException(ErrorCode.BRANCH_NOT_FOUND));
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
         return new BranchOperationSettingsResponse(
                 branch.getId(),
                 branch.getName(),
                 branch.getPhone(),
                 branch.getAddress(),
-                bookingProperties.openingStart(),
-                bookingProperties.openingEnd(),
+                operationSettings.getOpeningStart(),
+                operationSettings.getOpeningEnd(),
                 bookingProperties.lockMinutes(),
                 false,
                 operationSettings.isPublishAnytime(),
@@ -110,6 +124,13 @@ public class BranchService {
             UpdateBranchOperationSettingsRequest request
     ) {
         accessControlService.requireAdminBranchAccess(actorId, branchId);
+        if (request.openingStart() == null
+                || request.openingEnd() == null
+                || !request.openingStart().isBefore(request.openingEnd())
+                || request.openingStart().getMinute() != 0
+                || request.openingEnd().getMinute() != 0) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
         if (!request.publishAnytime()
                 && (request.publishDayOffset() == null
                 || request.publishStartTime() == null
@@ -122,6 +143,15 @@ public class BranchService {
         }
         BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
                 .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        operationSettings.updateOpeningHours(
+                request.openingStart(),
+                request.openingEnd(),
+                clock.instant()
+        );
         operationSettings.updatePublishWindow(
                 request.publishAnytime(),
                 request.publishDayOffset(),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FadeUp, PressScale, SectionTitle } from '../components/Primitives';
 import { ClassSessionHistory, FinalAssessment, PtEmploymentChangeRequest, PtEmploymentType, PtScheduleChangeRequest, PtWorkSchedule, ScheduleBooking, workTimeSlots, weekDays } from '../data';
 import type { BackendCoach } from '../services/backendApi';
@@ -7,14 +7,23 @@ import { colors, fonts, radii } from '../theme';
 
 const emptyScheduleSlots: string[] = [];
 
-export function PtScheduleScreen({ employmentType, approvedPartTimeSlots, pendingEmploymentType, pendingScheduleRequest, days = weekDays, onSubmitScheduleRequest }: { employmentType: PtEmploymentType; approvedPartTimeSlots: PtWorkSchedule; pendingEmploymentType?: PtEmploymentType; pendingScheduleRequest: PtScheduleChangeRequest | null; days?: typeof weekDays; onSubmitScheduleRequest: (request: PtScheduleChangeRequest) => Promise<boolean> }) {
+export function PtScheduleScreen({ employmentType, approvedPartTimeSlots, pendingEmploymentType, pendingScheduleRequest, scheduleRequests = [], days = weekDays, onSubmitScheduleRequest }: { employmentType: PtEmploymentType; approvedPartTimeSlots: PtWorkSchedule; pendingEmploymentType?: PtEmploymentType; pendingScheduleRequest: PtScheduleChangeRequest | null; scheduleRequests?: PtScheduleChangeRequest[]; days?: typeof weekDays; onSubmitScheduleRequest: (request: PtScheduleChangeRequest) => Promise<boolean> }) {
   const [selectedDay, setSelectedDay] = useState(days[0]?.id ?? 'mon');
   const [selectedSlots, setSelectedSlots] = useState<string[]>([]);
   const [status, setStatus] = useState<'DRAFT' | 'PENDING' | 'APPROVED'>('DRAFT');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveDayId, setLeaveDayId] = useState(days[0]?.id ?? 'mon');
+  const [leaveStartTime, setLeaveStartTime] = useState('05:00');
+  const [leaveEndTime, setLeaveEndTime] = useState('22:00');
+  const [leaveReason, setLeaveReason] = useState('');
   const scheduleRequestPending = pendingScheduleRequest?.status === 'PENDING';
   const selectedDayLabel = days.find((day) => day.id === selectedDay)?.fullLabel ?? 'Thứ Hai';
+  const leaveDay = days.find((day) => day.id === leaveDayId) ?? days[0];
+  const leaveReasonValid = leaveReason.trim().length >= 3;
+  const leaveTimeValid = leaveStartTime < leaveEndTime;
+  const leaveValid = Boolean(leaveDay && leaveReasonValid && leaveTimeValid);
   const approvedForDay = approvedPartTimeSlots[selectedDayLabel] ?? emptyScheduleSlots;
   const approvedSlotIds = useMemo(() => workTimeSlots.filter((slot) => approvedForDay.includes(`${slot.time} — ${slot.endTime}`)).map((slot) => slot.id), [approvedForDay]);
   const newSlotCount = selectedSlots.filter((id) => !approvedSlotIds.includes(id)).length;
@@ -40,13 +49,33 @@ export function PtScheduleScreen({ employmentType, approvedPartTimeSlots, pendin
     setSubmitting(true);
     const saved = await onSubmitScheduleRequest(request);
     setSubmitting(false);
-    if (!saved) return;
+    if (!saved) return false;
     setStatus(request.type === 'AVAILABILITY' ? 'APPROVED' : 'PENDING');
     setSubmitted(true);
+    return true;
   };
+  const submitLeaveRequest = async () => {
+    if (!leaveDay || !leaveValid) return;
+    const saved = await submitRequest({
+      id: `leave-${Date.now()}`,
+      type: 'SHIFT_CHANGE',
+      day: leaveDay.fullLabel,
+      slots: [`${leaveStartTime} — ${leaveEndTime}`],
+      status: 'PENDING',
+      startsAt: `${leaveDay.fullDate}|${leaveStartTime}`,
+      endsAt: `${leaveDay.fullDate}|${leaveEndTime}`,
+      reason: leaveReason.trim(),
+    });
+    if (saved) {
+      setLeaveModalOpen(false);
+      setLeaveReason('');
+    }
+  };
+  const requestStatusLabel = (value: PtScheduleChangeRequest['status']) => ({ PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối' }[value]);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.screenKeyboardAvoider}>
+    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.keyboardAwareContent}>
       <FadeUp>
         <Text style={styles.kicker}>PT · ĐĂNG KÝ LỊCH</Text>
         <Text style={styles.title}>{employmentType === 'FULL_TIME' ? 'Lịch làm việc cố định.' : 'Chọn ca làm tuần sau.'}</Text>
@@ -93,10 +122,20 @@ export function PtScheduleScreen({ employmentType, approvedPartTimeSlots, pendin
           </View>
           <View style={styles.fixedShiftHint}><Text style={styles.fixedShiftHintText}>Bạn không cần chọn lại từng giờ. Quản lý sẽ điều phối khách trong các ca đã cố định.</Text></View>
         </FadeUp>
-        <FadeUp delay={260} style={styles.stickyAction}>
+        <FadeUp delay={240} style={styles.section}>
+          <SectionTitle title="Theo dõi yêu cầu nghỉ" />
+          {scheduleRequests.length ? scheduleRequests.slice(0, 5).map((item) => <View key={item.id} style={styles.leaveTrackCard}>
+            <View style={styles.leaveTrackTop}>
+              <View><Text style={styles.leaveTrackTime}>{item.day} · {item.slots[0] ?? 'Chưa có giờ'}</Text><Text style={styles.leaveTrackReason}>{item.reason}</Text></View>
+              <View style={[styles.leaveStatusBadge, item.status === 'APPROVED' && styles.leaveStatusApproved, item.status === 'REJECTED' && styles.leaveStatusRejected]}><Text style={styles.leaveStatusText}>{requestStatusLabel(item.status)}</Text></View>
+            </View>
+            {item.reviewReason ? <Text style={styles.leaveReviewText}>Admin: {item.reviewReason}</Text> : null}
+          </View>) : <View style={styles.fixedShiftHint}><Text style={styles.fixedShiftHintText}>Yêu cầu nghỉ hoặc đổi ca đã gửi sẽ được lưu tại đây để bạn theo dõi phản hồi của Admin.</Text></View>}
+        </FadeUp>
+        <FadeUp delay={300} style={styles.stickyAction}>
           {submitted ? <View style={styles.submittedNotice}><View style={styles.submittedCheck}><Text style={styles.submittedCheckText}>✓</Text></View><View><Text style={styles.submittedTitle}>Đã gửi yêu cầu đổi ca</Text><Text style={styles.submittedText}>Quản lý sẽ phản hồi lịch điều chỉnh sớm nhất.</Text></View></View> : null}
-          <PressScale disabled={submitting || submitted || scheduleRequestPending} onPress={() => void submitRequest({ id: `shift-change-${Date.now()}`, type: 'SHIFT_CHANGE', day: days.find((day) => day.id === selectedDay)?.fullLabel ?? 'Thứ Hai', slots: ['05:00 — 22:00'], status: 'PENDING' })} containerStyle={styles.fullWidthAction} style={[styles.primaryAction, (submitting || submitted || scheduleRequestPending) && styles.submittedAction]}>
-            <Text style={styles.primaryActionText}>{submitting ? 'Đang gửi...' : submitted || scheduleRequestPending ? 'Yêu cầu đã gửi · PENDING' : 'Gửi yêu cầu đổi / nghỉ ca'}</Text>
+          <PressScale disabled={submitting || submitted || scheduleRequestPending} onPress={() => setLeaveModalOpen(true)} containerStyle={styles.fullWidthAction} style={[styles.primaryAction, (submitting || submitted || scheduleRequestPending) && styles.submittedAction]}>
+            <Text style={styles.primaryActionText}>{submitting ? 'Đang gửi...' : submitted || scheduleRequestPending ? 'Yêu cầu đã gửi · PENDING' : 'Tạo yêu cầu nghỉ ca'}</Text>
           </PressScale>
         </FadeUp>
       </> : <>
@@ -119,7 +158,37 @@ export function PtScheduleScreen({ employmentType, approvedPartTimeSlots, pendin
           <PressScale disabled={submitting || submitted || scheduleRequestPending || changedSlotCount === 0} onPress={() => void submitRequest({ id: `availability-${Date.now()}`, type: 'AVAILABILITY', day: selectedDayLabel, slots: workTimeSlots.filter((slot) => selectedSlots.includes(slot.id)).map((slot) => `${slot.time} — ${slot.endTime}`), status: 'PENDING' })} containerStyle={styles.fullWidthAction} style={[styles.primaryAction, (submitting || submitted || scheduleRequestPending || changedSlotCount === 0) && styles.submittedAction]}><Text style={styles.primaryActionText}>{submitting ? 'Đang lưu...' : submitted ? 'Lịch đã đồng bộ' : changedSlotCount ? `Lưu ${changedSlotCount} thay đổi` : 'Lịch chưa thay đổi'}</Text></PressScale>
         </FadeUp>
       </>}
+      <Modal visible={leaveModalOpen} transparent animationType="fade" onRequestClose={() => setLeaveModalOpen(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 18 : 0} style={styles.keyboardModalAvoider}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.leaveModal}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.leaveModalContent}>
+            <Text style={styles.modalKicker}>PT · XIN NGHỈ CA</Text>
+            <Text style={styles.leaveModalTitle}>Chọn rõ ngày và giờ nghỉ</Text>
+            <Text style={styles.leaveModalCopy}>Admin cần biết chính xác khung giờ để kiểm tra lớp đang có và duyệt yêu cầu.</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.leaveDayRow}>
+              {days.map((day) => {
+                const active = leaveDayId === day.id;
+                return <PressScale key={day.id} onPress={() => setLeaveDayId(day.id)} style={[styles.leaveDayChip, active && styles.leaveDayChipActive]}><Text style={[styles.leaveDayText, active && styles.leaveDayTextActive]}>{day.label}</Text><Text style={[styles.leaveDayDate, active && styles.leaveDayTextActive]}>{day.date}</Text></PressScale>;
+              })}
+            </ScrollView>
+            <View style={styles.leaveTimeGrid}>
+              <View style={styles.leaveField}><Text style={styles.leaveFieldLabel}>Từ giờ</Text><TextInput value={leaveStartTime} onChangeText={setLeaveStartTime} placeholder="05:00" keyboardType="numbers-and-punctuation" style={styles.leaveInput} /></View>
+              <View style={styles.leaveField}><Text style={styles.leaveFieldLabel}>Đến giờ</Text><TextInput value={leaveEndTime} onChangeText={setLeaveEndTime} placeholder="22:00" keyboardType="numbers-and-punctuation" style={styles.leaveInput} /></View>
+            </View>
+            <View style={styles.leaveField}><Text style={styles.leaveFieldLabel}>Lý do</Text><TextInput value={leaveReason} onChangeText={setLeaveReason} placeholder="Ví dụ: Khám bệnh, xin nghỉ 09:00-12:00." placeholderTextColor={colors.muted} multiline style={[styles.leaveInput, styles.leaveReasonInput]} /></View>
+            <View style={styles.leaveSummary}><Text style={styles.leaveSummaryText}>{leaveDay ? `${leaveDay.fullLabel}, ${leaveDay.fullDate} · ${leaveStartTime} — ${leaveEndTime}` : 'Chọn ngày nghỉ'}</Text></View>
+            {!leaveTimeValid ? <Text style={styles.leaveValidationText}>Giờ kết thúc phải sau giờ bắt đầu.</Text> : null}
+            {!leaveReasonValid ? <Text style={styles.leaveValidationText}>Nhập lý do tối thiểu 3 ký tự để gửi Admin duyệt.</Text> : null}
+            <PressScale disabled={submitting || !leaveValid} onPress={() => void submitLeaveRequest()} style={[styles.modalSave, (!leaveValid || submitting) && styles.modalFinishDisabled]}><Text style={styles.modalCloseText}>{submitting ? 'Đang gửi...' : 'Gửi Admin duyệt'}</Text></PressScale>
+            <PressScale disabled={submitting} onPress={() => setLeaveModalOpen(false)} style={[styles.modalClose, submitting && styles.modalFinishDisabled]}><Text style={styles.modalCloseText}>Đóng</Text></PressScale>
+            </ScrollView>
+          </View>
+        </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -167,9 +236,10 @@ export function PtClassesScreen({ assignedBookings, classHistory, onBookingCheck
       </FadeUp>
     </ScrollView>
     <Modal visible={selectedGroupId !== null} transparent animationType="fade" onRequestClose={() => setSelectedGroupId(null)}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 18 : 0} style={styles.keyboardModalAvoider}>
       <View style={styles.modalBackdrop}>
         <View style={styles.classModal}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.classModalContent}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.classModalContent}>
           <View style={styles.modalHandle} />
           <Text style={styles.modalKicker}>LỚP CỦA TÔI</Text>
           <Text style={styles.modalTitle}>{modalClass?.time}</Text>
@@ -205,6 +275,7 @@ export function PtClassesScreen({ assignedBookings, classHistory, onBookingCheck
           </ScrollView>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
     </>
   );
@@ -384,6 +455,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 18,
     paddingBottom: 120,
+  },
+  keyboardAwareContent: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 240,
+  },
+  screenKeyboardAvoider: {
+    flex: 1,
   },
   kicker: {
     color: colors.berry,
@@ -684,6 +763,161 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 11,
     marginTop: 2,
+  },
+  leaveTrackCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    padding: 13,
+    marginBottom: 10,
+  },
+  leaveTrackTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  leaveTrackTime: {
+    color: colors.ink,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+  },
+  leaveTrackReason: {
+    color: colors.inkSoft,
+    fontFamily: fonts.regular,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 4,
+  },
+  leaveStatusBadge: {
+    borderRadius: 999,
+    backgroundColor: colors.berrySoft,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  leaveStatusApproved: {
+    backgroundColor: colors.successSoft,
+  },
+  leaveStatusRejected: {
+    backgroundColor: colors.coralSoft,
+  },
+  leaveStatusText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+  },
+  leaveReviewText: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 8,
+  },
+  leaveModal: {
+    width: '90%',
+    maxHeight: '86%',
+    borderRadius: 24,
+    backgroundColor: colors.canvas,
+    overflow: 'hidden',
+  },
+  leaveModalContent: {
+    padding: 18,
+    paddingBottom: 150,
+  },
+  leaveModalTitle: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 24,
+    marginTop: 8,
+  },
+  leaveModalCopy: {
+    color: colors.inkSoft,
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 6,
+  },
+  leaveDayRow: {
+    gap: 8,
+    paddingVertical: 14,
+  },
+  leaveDayChip: {
+    width: 48,
+    height: 62,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leaveDayChipActive: {
+    backgroundColor: colors.berry,
+    borderColor: colors.berry,
+  },
+  leaveDayText: {
+    color: colors.muted,
+    fontFamily: fonts.medium,
+    fontSize: 10,
+  },
+  leaveDayDate: {
+    color: colors.ink,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    marginTop: 3,
+  },
+  leaveDayTextActive: {
+    color: colors.white,
+  },
+  leaveTimeGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  leaveField: {
+    flex: 1,
+    marginBottom: 10,
+  },
+  leaveFieldLabel: {
+    color: colors.muted,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  leaveInput: {
+    minHeight: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    color: colors.ink,
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    paddingHorizontal: 13,
+  },
+  leaveReasonInput: {
+    minHeight: 86,
+    paddingTop: 12,
+    textAlignVertical: 'top',
+  },
+  leaveSummary: {
+    borderRadius: 14,
+    backgroundColor: colors.berrySoft,
+    padding: 12,
+    marginBottom: 10,
+  },
+  leaveSummaryText: {
+    color: colors.berry,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+  },
+  leaveValidationText: {
+    color: colors.coral,
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 8,
   },
   classCard: {
     borderRadius: 22,
@@ -1310,6 +1544,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(33,25,28,0.58)',
     padding: 12,
   },
+  keyboardModalAvoider: {
+    flex: 1,
+  },
   classModal: {
     width: '100%',
     maxWidth: 430,
@@ -1321,7 +1558,7 @@ const styles = StyleSheet.create({
   },
   classModalContent: {
     padding: 22,
-    paddingBottom: 26,
+    paddingBottom: 150,
   },
   modalHandle: {
     width: 38,

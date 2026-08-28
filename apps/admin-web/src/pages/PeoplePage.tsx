@@ -1,22 +1,30 @@
-import { Dumbbell, Users } from 'lucide-react';
+import { Dumbbell, Plus, UserRoundCheck, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Button } from '../components/ui/Button';
+import { Field, Input } from '../components/ui/FormField';
 import { Surface } from '../components/ui/PageHeader';
+import { apiErrorMessage, backend } from '../services/api';
 import { useAdminStore } from '../store/AdminStore';
 import { CoachesPage } from './CoachesPage';
 import { CustomersPage } from './CustomersPage';
 
-type PeopleView = 'customers' | 'coaches';
+type PeopleView = 'customers' | 'coaches' | 'receptionists';
 
 export function PeoplePage() {
   const { customers, coaches } = useAdminStore();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeView: PeopleView = searchParams.get('view') === 'coaches'
+  const rawView = searchParams.get('view');
+  const activeView: PeopleView = rawView === 'coaches'
     ? 'coaches'
-    : 'customers';
+    : rawView === 'receptionists'
+      ? 'receptionists'
+      : 'customers';
 
   const selectView = (view: PeopleView) => {
     const next = new URLSearchParams();
-    if (view === 'coaches') next.set('view', 'coaches');
+    if (view !== 'customers') next.set('view', view);
     setSearchParams(next);
   };
 
@@ -34,6 +42,13 @@ export function PeoplePage() {
       description: 'Tài khoản, loại nhân sự và lịch PT',
       count: coaches.length,
       icon: Dumbbell,
+    },
+    {
+      id: 'receptionists' as const,
+      label: 'Lễ tân',
+      description: 'Nhân sự quầy và chăm sóc khách',
+      count: null,
+      icon: UserRoundCheck,
     },
   ];
 
@@ -59,14 +74,92 @@ export function PeoplePage() {
               <strong className="block text-[13px] font-extrabold">{label}</strong>
               <small className={`mt-0.5 block truncate text-[10px] ${active ? 'text-white/55' : 'text-[#91858a]'}`}>{description}</small>
             </span>
-            <span className={`grid min-w-8 place-items-center rounded-lg px-2 py-1 text-[10px] font-extrabold tabular-nums ${active ? 'bg-white/10 text-white' : 'bg-[#f3eeec] text-[#776a6f]'}`}>{count}</span>
+            <span className={`grid min-w-8 place-items-center rounded-lg px-2 py-1 text-[10px] font-extrabold tabular-nums ${active ? 'bg-white/10 text-white' : 'bg-[#f3eeec] text-[#776a6f]'}`}>{count ?? 'Mới'}</span>
           </button>;
         })}
       </div>
     </Surface>
 
     <div role="tabpanel">
-      {activeView === 'customers' ? <CustomersPage /> : <CoachesPage />}
+      {activeView === 'customers' ? <CustomersPage /> : activeView === 'coaches' ? <CoachesPage /> : <ReceptionistsPage />}
     </div>
   </div>;
+}
+
+function ReceptionistsPage() {
+  const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string; status: string }>>([]);
+  const [phone, setPhone] = useState('');
+  const [branchIds, setBranchIds] = useState<string[]>([]);
+  const [loadingBranches, setLoadingBranches] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    setLoadingBranches(true);
+    backend.branches()
+      .then((items) => {
+        setBranches(items);
+        if (items.length === 1) setBranchIds([items[0].id]);
+      })
+      .catch((error) => toast.error(apiErrorMessage(error)))
+      .finally(() => setLoadingBranches(false));
+  }, []);
+
+  const createReceptionist = async () => {
+    if (phone.replace(/\D/g, '').length < 9 || branchIds.length === 0) return;
+    setCreating(true);
+    try {
+      await backend.createAdmin({
+        phone: phone.trim(),
+        role: 'RECEPTIONIST',
+        branchIds,
+        permissions: [],
+      });
+      setPhone('');
+      setBranchIds(branches.length === 1 ? [branches[0].id] : []);
+      toast.success('Đã tạo tài khoản Lễ tân');
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return <Surface className="overflow-hidden">
+    <div className="flex flex-col gap-4 border-b px-5 py-4 md:flex-row md:items-center md:justify-between">
+      <div>
+        <p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỄ TÂN</p>
+        <h3 className="mt-1 text-xl font-extrabold">Tạo tài khoản lễ tân</h3>
+        <p className="mt-1 text-xs text-[#897c81]">Lễ tân đăng nhập bằng số điện thoại, tạo mật khẩu lần đầu và làm việc theo chi nhánh được gán.</p>
+      </div>
+      <span className="inline-flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-[11px] font-extrabold text-brand-600">
+        <UserRoundCheck size={15} />
+        Role RECEPTIONIST
+      </span>
+    </div>
+    <div className="grid gap-5 p-5 lg:grid-cols-[minmax(260px,420px)_1fr]">
+      <div className="rounded-2xl border border-[#eadfda] bg-[#faf7f5] p-4">
+        <Field label="Số điện thoại">
+          <Input inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="090 123 4567" />
+        </Field>
+        <fieldset className="mt-5">
+          <legend className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#75686d]">Chi nhánh làm việc</legend>
+          <div className="mt-2 grid gap-2">
+            {loadingBranches ? <div className="rounded-xl border bg-white px-3 py-3 text-[12px] font-semibold text-[#817479]">Đang tải chi nhánh...</div> : branches.map((branch) => <label className="flex items-center gap-3 rounded-xl border bg-white p-3 text-sm" key={branch.id}>
+              <input type="checkbox" checked={branchIds.includes(branch.id)} onChange={() => setBranchIds((items) => items.includes(branch.id) ? items.filter((id) => id !== branch.id) : [...items, branch.id])} />
+              <span><strong>{branch.name}</strong><small className="ml-2 text-[#92858a]">{branch.code}</small></span>
+            </label>)}
+            {!loadingBranches && !branches.length ? <div className="rounded-xl border bg-white px-3 py-3 text-[12px] font-semibold text-[#817479]">Chưa tải được chi nhánh.</div> : null}
+          </div>
+        </fieldset>
+        <Button className="mt-5 w-full" loading={creating} loadingText="Đang tạo..." disabled={phone.replace(/\D/g, '').length < 9 || branchIds.length === 0} onClick={() => void createReceptionist()}>
+          <Plus size={15} />
+          Tạo lễ tân
+        </Button>
+      </div>
+      <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-5 text-sm leading-6 text-emerald-900">
+        <strong className="block text-[13px]">Quyền sau khi tạo</strong>
+        <p className="mt-2">Tài khoản lễ tân có thể đăng nhập web vận hành, xem và thao tác dữ liệu theo chi nhánh được gán. Các quyền nhạy cảm như tạo chi nhánh hoặc cấp Admin vẫn chỉ dành cho Admin có quyền hệ thống.</p>
+      </div>
+    </div>
+  </Surface>;
 }

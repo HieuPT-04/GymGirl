@@ -14,6 +14,15 @@ public interface AdminBranchAccessRepository
     boolean existsByIdAdminIdAndIdBranchId(UUID adminId, UUID branchId);
 
     @Query(value = """
+            SELECT access.branch_id
+            FROM admin_branch_access access
+            JOIN gym_branches branch ON branch.id = access.branch_id
+            WHERE access.admin_id = :adminId
+              AND branch.status = 'ACTIVE'
+            """, nativeQuery = true)
+    List<UUID> findActiveBranchIdsByAdminId(@Param("adminId") UUID adminId);
+
+    @Query(value = """
             SELECT access.admin_id
             FROM admin_branch_access access
             JOIN user_accounts account ON account.id = access.admin_id

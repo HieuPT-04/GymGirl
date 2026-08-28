@@ -6,7 +6,7 @@ import { Select } from '../components/ui/FormField';
 import { EmptyState, PageHeader, Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
-import { packageMeta, timeSlots, type PackageType } from '../types/admin';
+import { buildTimeSlots, packageMeta, type PackageType } from '../types/admin';
 import { formatOperationWeekRange } from '../utils/week';
 
 const packageTypes = Object.keys(packageMeta) as PackageType[];
@@ -38,15 +38,48 @@ const packageTypeFromPlanCode = (code: string): PackageType =>
       : 'PRIVATE_1_1';
 
 export function WeeklyDemandPage() {
-  const { bookingDemands, assignments, operationWeek } = useAdminStore();
+  const { bookingDemands, assignments, operationWeek, settings, demandScheduleWeekId, scheduleWeekViews } = useAdminStore();
   const [selectedDate, setSelectedDate] = useState(operationWeek[0]?.date ?? '');
   const [statusFilter, setStatusFilter] = useState<DemandStatus>('ALL');
   const [packageFilter, setPackageFilter] = useState<PackageType | 'ALL'>('ALL');
   const [showEmpty, setShowEmpty] = useState(false);
 
+  const timeSlots = useMemo(() => buildTimeSlots(settings.openHour, settings.closeHour), [settings.openHour, settings.closeHour]);
+  const demandWeekView = useMemo(() => scheduleWeekViews.find((view) => view.id === demandScheduleWeekId), [scheduleWeekViews, demandScheduleWeekId]);
+  const demandAssignments = demandWeekView?.assignments ?? assignments;
+  const effectiveBookingDemands = useMemo(() => {
+    if (bookingDemands.length || !demandWeekView) return bookingDemands;
+    const grouped = new Map<string, { startsAt: string; endsAt: string; planCode: string; planCapacity: number; bookingCount: number }>();
+    demandWeekView.bookings
+      .filter((booking) => ['REGISTERED', 'ASSIGNED'].includes(booking.status))
+      .forEach((booking) => {
+        const planCode = booking.packageType === 'GROUP_1_5' ? 'GROUP_1_TO_5' : booking.packageType === 'SEMI_PRIVATE_1_2' ? 'SMALL_GROUP_1_TO_2' : 'PERSONAL_1_TO_1';
+        const key = `${booking.date}|${booking.startTime}|${planCode}`;
+        const startsAt = new Date(`${booking.date}T${booking.startTime}:00+07:00`).toISOString();
+        const endsAt = new Date(new Date(startsAt).getTime() + 60 * 60 * 1000).toISOString();
+        const current = grouped.get(key) ?? { startsAt, endsAt, planCode, planCapacity: packageMeta[booking.packageType].capacity, bookingCount: 0 };
+        current.bookingCount += 1;
+        grouped.set(key, current);
+      });
+    return [...grouped.values()].map((item) => ({
+      scheduleWeekId: demandWeekView.id,
+      branchId: '',
+      startsAt: item.startsAt,
+      endsAt: item.endsAt,
+      planCode: item.planCode,
+      planCapacity: item.planCapacity,
+      bookingCount: item.bookingCount,
+      classCount: Math.ceil(item.bookingCount / item.planCapacity),
+      projectedSlots: item.planCapacity,
+      requiredCoachCount: Math.ceil(item.bookingCount / item.planCapacity),
+      availableCoachCountAtSlot: 0,
+      totalRequiredCoachCountAtSlot: Math.ceil(item.bookingCount / item.planCapacity),
+      missingCoachCountAtSlot: 0,
+    }));
+  }, [bookingDemands, demandWeekView]);
   const allRows = useMemo(() => operationWeek.flatMap(({ date }) => timeSlots.map((startTime) => {
     const groups = packageTypes.map((type) => {
-      const demandRow = bookingDemands.find((item) => {
+      const demandRow = effectiveBookingDemands.find((item) => {
         const slot = businessParts(item.startsAt);
         return slot.date === date
           && slot.time === startTime
@@ -54,11 +87,11 @@ export function WeeklyDemandPage() {
       });
       const demand = Number(demandRow?.bookingCount ?? 0);
       const required = Number(demandRow?.requiredCoachCount ?? 0);
-      const assigned = assignments.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type).length;
+      const assigned = demandAssignments.filter((item) => item.date === date && item.startTime === startTime && item.packageType === type).length;
       return { type, demand, required, assigned, missing: Math.max(0, required - assigned) };
     });
     return { date, startTime, groups };
-  })), [bookingDemands, assignments, operationWeek]);
+  })), [effectiveBookingDemands, demandAssignments, operationWeek, timeSlots]);
   useEffect(() => {
     if (!operationWeek.some((item) => item.date === selectedDate)) {
       setSelectedDate(operationWeek[0]?.date ?? '');

@@ -15,6 +15,7 @@
     "android": {
       "package": "com.womengym.mobile",
       "googleServicesFile": "./google-services.json",
+      "softwareKeyboardLayoutMode": "resize",
 
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",

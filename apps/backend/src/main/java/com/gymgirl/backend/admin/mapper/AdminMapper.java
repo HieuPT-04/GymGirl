@@ -15,10 +15,12 @@ public interface AdminMapper {
     @Mapping(target = "id", source = "account.id")
     @Mapping(target = "phone", source = "account.normalizedPhone")
     @Mapping(target = "status", source = "account.status")
+    @Mapping(target = "role", source = "role")
     @Mapping(target = "branchIds", source = "branchIds")
     @Mapping(target = "permissions", source = "permissions")
     AdminResponse toResponse(
             UserAccount account,
+            com.gymgirl.backend.access.model.RoleCode role,
             Set<UUID> branchIds,
             Set<PermissionCode> permissions
     );

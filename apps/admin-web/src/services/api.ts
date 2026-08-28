@@ -364,6 +364,22 @@ export type BackendCoachChangeRequest = {
   reviewedAt?: string | null;
   reviewReason?: string | null;
   createdAt: string;
+  affectedSessions?: Array<{
+    id: string;
+    scheduleWeekId: string;
+    planCode: string;
+    capacity: number;
+    startsAt: string;
+    endsAt: string;
+    status: string;
+    bookings: Array<{
+      id: string;
+      customerId: string;
+      customerName: string;
+      planCode: string;
+      status: string;
+    }>;
+  }>;
 };
 export type BackendOperationSettings = {
   branchId: string;
@@ -552,15 +568,15 @@ export const backend = {
     unwrap<{ id: string; code: string; name: string; address?: string | null; phone?: string | null; status: string }>(
       api.post('/admin/branches', payload),
     ),
-  createAdmin: (payload: { phone: string; branchIds: string[]; permissions: Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'> }) =>
-    unwrap<{ id: string; phone: string; branchIds: string[]; permissions: string[]; status: string }>(
+  createAdmin: (payload: { phone: string; role?: 'ADMIN' | 'RECEPTIONIST'; branchIds: string[]; permissions: Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'> }) =>
+    unwrap<{ id: string; phone: string; role: 'ADMIN' | 'RECEPTIONIST'; branchIds: string[]; permissions: string[]; status: string }>(
       api.post('/admin/accounts', payload),
     ),
   operationSettings: (branchId: string) =>
     unwrap<BackendOperationSettings>(
       api.get(`/admin/branches/${branchId}/operation-settings`),
     ),
-  updateOperationSettings: (branchId: string, payload: { publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) =>
+  updateOperationSettings: (branchId: string, payload: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) =>
     unwrap<BackendOperationSettings>(
       api.put(`/admin/branches/${branchId}/operation-settings`, payload),
     ),

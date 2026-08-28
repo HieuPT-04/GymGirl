@@ -7,14 +7,14 @@ import { Field, Input, Select } from '../components/ui/FormField';
 import { PageHeader, Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
-import { openingHoursLabel, packageMeta, timeSlots } from '../types/admin';
+import { buildTimeSlots, formatOpeningHours, packageMeta } from '../types/admin';
 import { formatOperationDate } from '../utils/week';
 
 const requestTone = (status: 'PENDING' | 'APPROVED' | 'REJECTED') => status === 'APPROVED' ? 'success' : status === 'PENDING' ? 'warning' : 'neutral';
 const requestLabel = (status: 'PENDING' | 'APPROVED' | 'REJECTED') => status === 'APPROVED' ? 'Đã duyệt' : status === 'PENDING' ? 'Chờ duyệt' : 'Từ chối';
 
 export function CoachesPage() {
-  const { coaches, scheduleRequests, assignments, bookings, operationWeek, addCoach, updateCoach } = useAdminStore();
+  const { coaches, scheduleRequests, assignments, bookings, operationWeek, settings, addCoach, updateCoach } = useAdminStore();
   const [searchParams] = useSearchParams();
   const [selectedCoachId, setSelectedCoachId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -32,6 +32,8 @@ export function CoachesPage() {
     if (coachId && coaches.some((item) => item.id === coachId)) setSelectedCoachId(coachId);
   }, [coaches, searchParams]);
   const selectedCoach = coaches.find((item) => item.id === selectedCoachId);
+  const timeSlots = buildTimeSlots(settings.openHour, settings.closeHour);
+  const openingHoursLabel = formatOpeningHours(settings.openHour, settings.closeHour);
   const selectedRequests = scheduleRequests.filter((item) => item.coachId === selectedCoachId).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
   const selectedAssignments = assignments.filter((item) => item.coachId === selectedCoachId).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
   const approvedCount = selectedRequests.filter((item) => item.status === 'APPROVED').length;
@@ -88,7 +90,7 @@ export function CoachesPage() {
           <div className="mt-6 grid gap-4">
             <Field label="Họ tên" error={coachName.length > 0 && coachName.trim().length < 2 ? 'Tên phải có ít nhất 2 ký tự' : undefined}><Input autoFocus value={coachName} onChange={(event) => setCoachName(event.target.value)} placeholder="Nguyễn Ngọc Lan" /></Field>
             <Field label="Số điện thoại" error={coachPhone.length > 0 && coachPhone.replace(/\D/g, '').length < 9 ? 'Số điện thoại chưa hợp lệ' : undefined}><Input inputMode="tel" value={coachPhone} onChange={(event) => setCoachPhone(event.target.value)} placeholder="090 123 4567" /></Field>
-            <Field label="Loại nhân sự"><Select value={coachEmployment} onChange={(event) => setCoachEmployment(event.target.value as 'FULL_TIME' | 'PART_TIME')}><option value="PART_TIME">Part-time · tự đăng ký ca</option><option value="FULL_TIME">Full-time · khả dụng 05:00–22:00</option></Select></Field>
+            <Field label="Loại nhân sự"><Select value={coachEmployment} onChange={(event) => setCoachEmployment(event.target.value as 'FULL_TIME' | 'PART_TIME')}><option value="PART_TIME">Part-time · tự đăng ký ca</option><option value="FULL_TIME">Full-time · khả dụng {openingHoursLabel}</option></Select></Field>
           </div>
           <div className="mt-6 flex justify-end gap-2"><Dialog.Close asChild><Button variant="secondary">Hủy</Button></Dialog.Close><Button disabled={creating || coachName.trim().length < 2 || coachPhone.replace(/\D/g, '').length < 9} onClick={() => void submitCoach()}>{creating ? 'Đang tạo...' : 'Tạo tài khoản PT'}</Button></div>
         </Dialog.Content>
@@ -105,7 +107,7 @@ export function CoachesPage() {
             <main className="space-y-4 p-5 md:p-7">
               <Surface className="overflow-hidden"><div className="grid gap-px bg-[#eadfda] sm:grid-cols-3"><div className="bg-white p-4"><Phone size={15} className="text-brand-500" /><small className="mt-3 block text-[#93868b]">Liên hệ</small><strong className="mt-1 block text-[13px]">{selectedCoach.phone}</strong></div><div className="bg-white p-4"><BriefcaseBusiness size={15} className="text-brand-500" /><small className="mt-3 block text-[#93868b]">Loại nhân sự</small><strong className="mt-1 block text-[13px]">{selectedCoach.employment === 'FULL_TIME' ? 'Full-time' : 'Part-time'}</strong></div><div className="bg-white p-4"><UserRoundCheck size={15} className="text-brand-500" /><small className="mt-3 block text-[#93868b]">Giới hạn tải</small><strong className="mt-1 block text-[13px]">{selectedCoach.maxSlotsPerDay} lớp/ngày</strong></div></div></Surface>
 
-              <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: selectedIsFullTime ? 'Khung khả dụng/tuần' : 'Ca đã duyệt', value: availableCount }, { label: 'Lớp đã phân', value: selectedAssignments.length }, { label: selectedIsFullTime ? 'Giờ làm mặc định' : 'Ca chờ duyệt', value: selectedIsFullTime ? '05–22' : pendingCount }, { label: 'Tỷ lệ tải', value: `${loadRate}%` }].map((item) => <div className="rounded-2xl border bg-white p-4" key={item.label}><strong className="text-2xl tracking-[-.04em]">{item.value}</strong><small className="mt-1 block text-[10px] text-[#8d8085]">{item.label}</small></div>)}</section>
+              <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: selectedIsFullTime ? 'Khung khả dụng/tuần' : 'Ca đã duyệt', value: availableCount }, { label: 'Lớp đã phân', value: selectedAssignments.length }, { label: selectedIsFullTime ? 'Giờ làm mặc định' : 'Ca chờ duyệt', value: selectedIsFullTime ? openingHoursLabel : pendingCount }, { label: 'Tỷ lệ tải', value: `${loadRate}%` }].map((item) => <div className="rounded-2xl border bg-white p-4" key={item.label}><strong className="text-2xl tracking-[-.04em]">{item.value}</strong><small className="mt-1 block text-[10px] text-[#8d8085]">{item.label}</small></div>)}</section>
 
               <Surface className="overflow-hidden"><div className="flex items-center justify-between border-b px-5 py-4"><div><p className="text-[9px] font-extrabold tracking-[.16em] text-brand-500">LỚP ĐƯỢC PHÂN</p><h3 className="mt-1 font-extrabold">Lịch phụ trách trong tuần</h3></div><StatusBadge tone={selectedAssignments.length ? 'success' : 'neutral'}>{selectedAssignments.length} lớp</StatusBadge></div><div className="divide-y">{selectedAssignments.length ? selectedAssignments.map((assignment) => { const customerCount = bookings.filter((booking) => booking.date === assignment.date && booking.startTime === assignment.startTime && booking.packageType === assignment.packageType && booking.assignedCoachId === assignment.coachId && booking.status !== 'CANCELLED').length; return <div className="grid gap-3 px-5 py-4 sm:grid-cols-[1.1fr_.8fr_auto] sm:items-center" key={assignment.id}><div><strong className="text-[12px]">{formatOperationDate(assignment.date)}</strong><p className="mt-1 text-[11px] text-[#8b7e83]">{assignment.startTime}–{String(Number(assignment.startTime.slice(0, 2)) + 1).padStart(2, '0')}:00</p></div><div><strong className="text-[12px]">{packageMeta[assignment.packageType].shortName}</strong><p className="mt-1 text-[11px] text-[#8b7e83]">{customerCount}/{assignment.capacity} khách</p></div><StatusBadge tone={customerCount >= assignment.capacity ? 'berry' : 'success'}>{customerCount >= assignment.capacity ? 'Đã đủ' : 'Còn chỗ'}</StatusBadge></div> }) : <div className="px-5 py-10 text-center"><CalendarClock className="mx-auto text-[#c5b8bd]" size={28} /><strong className="mt-3 block text-sm">Chưa có lớp được phân</strong><p className="mt-1 text-xs text-[#95898d]">PT có ca duyệt nhưng chưa được điều phối vào lớp.</p></div>}</div></Surface>
 

@@ -68,3 +68,7 @@ export const DEFAULT_OPEN_HOUR = 5;
 export const DEFAULT_CLOSE_HOUR = 22;
 export const timeSlots = Array.from({ length: DEFAULT_CLOSE_HOUR - DEFAULT_OPEN_HOUR }, (_, index) => `${String(index + DEFAULT_OPEN_HOUR).padStart(2, '0')}:00`);
 export const openingHoursLabel = `${String(DEFAULT_OPEN_HOUR).padStart(2, '0')}:00–${String(DEFAULT_CLOSE_HOUR).padStart(2, '0')}:00`;
+export const buildTimeSlots = (openHour: number, closeHour: number) =>
+  Array.from({ length: Math.max(closeHour - openHour, 0) }, (_, index) => `${String(index + openHour).padStart(2, '0')}:00`);
+export const formatOpeningHours = (openHour: number, closeHour: number) =>
+  `${String(openHour).padStart(2, '0')}:00–${String(closeHour).padStart(2, '0')}:00`;

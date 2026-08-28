@@ -1,0 +1,11 @@
+ALTER TABLE roles
+    DROP CONSTRAINT IF EXISTS chk_roles_code;
+
+ALTER TABLE roles
+    ADD CONSTRAINT chk_roles_code
+        CHECK (code IN ('USER', 'PT', 'ADMIN', 'RECEPTIONIST'));
+
+INSERT INTO roles (id, code, name)
+VALUES ('00000000-0000-0000-0000-000000000104', 'RECEPTIONIST', 'Lễ tân')
+ON CONFLICT (code) DO UPDATE
+SET name = EXCLUDED.name;

@@ -39,7 +39,7 @@ export default function AdminApp() {
   useEffect(() => {
     if (!session) { setChecking(false); return; }
     backend.me().then((account) => {
-      if (!account.roles.includes('ADMIN')) {
+      if (!account.roles.includes('ADMIN') && !account.roles.includes('RECEPTIONIST')) {
         saveSession(null);
         setSession(null);
       }

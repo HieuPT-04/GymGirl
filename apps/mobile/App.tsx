@@ -131,6 +131,8 @@ function AppContent() {
   const setPtEmploymentRequest = ptData.setEmploymentRequest;
   const ptScheduleRequest = ptData.scheduleRequest;
   const setPtScheduleRequest = ptData.setScheduleRequest;
+  const ptScheduleRequests = ptData.scheduleRequests;
+  const setPtScheduleRequests = ptData.setScheduleRequests;
   const ptPartTimeSchedule = ptData.partTimeSchedule;
   const setPtPartTimeSchedule = ptData.setPartTimeSchedule;
   const ptAvailabilityRanges = ptData.availabilityRanges;
@@ -1025,6 +1027,7 @@ function AppContent() {
           approvedPartTimeSlots={ptPartTimeSchedule}
           pendingEmploymentType={ptEmploymentRequest?.target}
           pendingScheduleRequest={ptScheduleRequest}
+          scheduleRequests={ptScheduleRequests}
           days={ptScheduleDays}
           onSubmitScheduleRequest={async (request) => {
             if (!apiSession) {
@@ -1046,16 +1049,33 @@ function AppContent() {
                 return false;
               }
               try {
+                const requestedStart = request.startsAt?.includes("|")
+                  ? availabilityInstant(...(request.startsAt.split("|") as [string, string]))
+                  : request.startsAt;
+                const requestedEnd = request.endsAt?.includes("|")
+                  ? availabilityInstant(...(request.endsAt.split("|") as [string, string]))
+                  : request.endsAt;
                 const saved = await backend.createCoachChangeRequest(
                   {
                     type: "LEAVE",
-                    startsAt: availabilityInstant(day.fullDate, "05:00"),
-                    endsAt: availabilityInstant(day.fullDate, "22:00"),
-                    reason: `PT xin nghỉ hoặc đổi ca ngày ${day.fullDate}`,
+                    startsAt: requestedStart ?? availabilityInstant(day.fullDate, "05:00"),
+                    endsAt: requestedEnd ?? availabilityInstant(day.fullDate, "22:00"),
+                    reason: request.reason?.trim() || `PT xin nghỉ ngày ${day.fullDate}`,
                   },
                   apiSession,
                 );
-                setPtScheduleRequest({ ...request, id: saved.id });
+                const savedRequest = {
+                  ...request,
+                  id: saved.id,
+                  status: saved.status,
+                  startsAt: saved.startsAt ?? request.startsAt,
+                  endsAt: saved.endsAt ?? request.endsAt,
+                  reason: saved.reason,
+                  createdAt: saved.createdAt,
+                  reviewReason: saved.reviewReason ?? null,
+                };
+                setPtScheduleRequest(savedRequest);
+                setPtScheduleRequests((current) => [savedRequest, ...current.filter((item) => item.id !== saved.id)]);
                 return true;
               } catch (error) {
                 Alert.alert(

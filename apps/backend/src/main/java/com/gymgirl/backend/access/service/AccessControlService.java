@@ -57,7 +57,11 @@ public class AccessControlService {
 
     @Transactional(readOnly = true)
     public void requireAdminBranchAccess(UUID actorId, UUID branchId) {
-        requireRole(actorId, RoleCode.ADMIN);
+        boolean isAdmin = hasRole(actorId, RoleCode.ADMIN);
+        boolean isReceptionist = hasRole(actorId, RoleCode.RECEPTIONIST);
+        if (!isAdmin && !isReceptionist) {
+            throw new AppException(ErrorCode.ACCESS_DENIED);
+        }
         if (!adminBranchAccessRepository.isActiveBranch(branchId)) {
             throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
         }
@@ -66,6 +70,9 @@ public class AccessControlService {
                 actorId,
                 PermissionCode.VIEW_ALL_BRANCHES.name()
         );
+        if (isReceptionist) {
+            canViewAll = false;
+        }
         boolean assignedToBranch =
                 adminBranchAccessRepository.existsByIdAdminIdAndIdBranchId(
                         actorId,

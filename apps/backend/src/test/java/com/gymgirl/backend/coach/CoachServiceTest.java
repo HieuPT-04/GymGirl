@@ -6,6 +6,7 @@ import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.auth.entity.UserAccount;
 import com.gymgirl.backend.auth.repository.RoleRepository;
 import com.gymgirl.backend.auth.repository.UserAccountRepository;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.coach.dto.request.CreateCoachAvailabilityRequest;
 import com.gymgirl.backend.coach.entity.Coach;
 import com.gymgirl.backend.coach.entity.CoachAvailability;
@@ -14,12 +15,15 @@ import com.gymgirl.backend.coach.repository.CoachAvailabilityRepository;
 import com.gymgirl.backend.coach.repository.CoachLeaveRepository;
 import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.coach.service.CoachService;
+import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
+import com.gymgirl.backend.room.services.AdminDirectChatService;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -79,7 +83,10 @@ class CoachServiceTest {
                 coachMapper,
                 auditLogService,
                 new ObjectMapper(),
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                mock(AdminDirectChatService.class),
+                new BookingProperties(60, LocalTime.of(5, 0), LocalTime.of(22, 0)),
+                mock(BranchOperationSettingsRepository.class)
         );
 
         service.deleteAvailability(actorId, availabilityId);
@@ -146,7 +153,10 @@ class CoachServiceTest {
                 mock(CoachMapper.class),
                 mock(AuditLogService.class),
                 new ObjectMapper(),
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                mock(AdminDirectChatService.class),
+                new BookingProperties(60, LocalTime.of(5, 0), LocalTime.of(22, 0)),
+                mock(BranchOperationSettingsRepository.class)
         );
 
         assertThatThrownBy(() ->
@@ -168,12 +178,14 @@ class CoachServiceTest {
         UserAccount account = mock(UserAccount.class);
         UUID actorId = UUID.randomUUID();
         UUID coachId = UUID.randomUUID();
+        UUID branchId = UUID.randomUUID();
         Instant startsAt = Instant.parse("2026-07-27T11:00:00Z");
         Instant endsAt = Instant.parse("2026-07-27T12:00:00Z");
 
         when(coachRepository.findById(coachId)).thenReturn(Optional.of(coach));
         when(coach.getUserAccount()).thenReturn(account);
         when(account.getId()).thenReturn(actorId);
+        when(coach.getBranchId()).thenReturn(branchId);
         when(availabilityRepository
                 .existsByCoachIdAndStartsAtLessThanAndEndsAtGreaterThan(
                         coachId,
@@ -200,7 +212,10 @@ class CoachServiceTest {
                 mock(CoachMapper.class),
                 mock(AuditLogService.class),
                 new ObjectMapper(),
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                mock(AdminDirectChatService.class),
+                new BookingProperties(60, LocalTime.of(5, 0), LocalTime.of(22, 0)),
+                mock(BranchOperationSettingsRepository.class)
         );
 
         assertThatThrownBy(() -> service.addAvailability(

@@ -189,8 +189,10 @@ export type BackendCoachChangeRequest = {
   endsAt?: string | null;
   reason: string;
   status: CoachChangeRequestStatus;
+  reviewedAt?: string | null;
   reviewReason?: string | null;
   createdAt: string;
+  affectedSessions?: unknown[];
 };
 export type BackendNotification = {
   id: string;

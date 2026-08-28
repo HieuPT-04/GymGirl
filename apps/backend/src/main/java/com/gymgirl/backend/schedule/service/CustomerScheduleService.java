@@ -5,6 +5,8 @@ import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.booking.entity.Booking;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingRepository;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.customer.entity.Customer;
 import com.gymgirl.backend.customer.repository.CustomerRepository;
@@ -24,6 +26,7 @@ import com.gymgirl.backend.schedule.repository.CustomerScheduleSlotRow;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
@@ -57,6 +60,7 @@ public class CustomerScheduleService {
     private final ScheduleWeekLifecycle lifecycle;
     private final AccessControlService accessControlService;
     private final BookingProperties bookingProperties;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
     private final Clock clock;
 
     @Transactional
@@ -112,7 +116,8 @@ public class CustomerScheduleService {
                         : planningSlots(
                                 scheduleWeek,
                                 ownBookings,
-                                now
+                                now,
+                                customerPackage.getBranchId()
                         );
         return new CustomerScheduleResponse(
                 scheduleWeek.getId(),
@@ -127,15 +132,22 @@ public class CustomerScheduleService {
     private List<CustomerScheduleSlotResponse> planningSlots(
             ScheduleWeek scheduleWeek,
             Map<Instant, Booking> ownBookings,
-            Instant now
+            Instant now,
+            UUID branchId
     ) {
         boolean bookingOpen =
                 scheduleWeek.getStatus() == ScheduleWeekStatus.CUSTOMER_BOOKING_OPEN;
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        LocalTime openingStart = operationSettings.getOpeningStart();
+        LocalTime openingEnd = operationSettings.getOpeningEnd();
         return Stream.iterate(
-                        bookingProperties.openingStart(),
-                        startsAt -> startsAt.isBefore(
-                                bookingProperties.openingEnd()
-                        ),
+                        openingStart,
+                        startsAt -> startsAt.isBefore(openingEnd),
                         startsAt -> startsAt.plusHours(1)
                 )
                 .flatMap(time -> IntStream.range(0, 7)

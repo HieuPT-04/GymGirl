@@ -54,7 +54,18 @@ public class AdminManagementService {
     @Transactional
     public AdminResponse create(UUID actorId, CreateAdminRequest request) {
         accessControlService.requirePermission(actorId, PermissionCode.MANAGE_ADMINS);
-        requireAssignablePermissions(actorId, request.permissions());
+        RoleCode targetRole = request.role() == null ? RoleCode.ADMIN : request.role();
+        if (targetRole != RoleCode.ADMIN && targetRole != RoleCode.RECEPTIONIST) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        Set<PermissionCode> requestedPermissions = request.permissions() == null
+                ? Set.of()
+                : request.permissions();
+        if (targetRole == RoleCode.ADMIN) {
+            requireAssignablePermissions(actorId, requestedPermissions);
+        } else if (!requestedPermissions.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
         requireAssignableBranches(actorId, request.branchIds());
 
         String phone = PhoneNormalizer.normalizeVietnamesePhone(request.phone());
@@ -62,31 +73,36 @@ public class AdminManagementService {
             throw new AppException(ErrorCode.PHONE_ALREADY_REGISTERED);
         }
 
-        Role adminRole = roleRepository.findByCode(RoleCode.ADMIN.name())
-                .orElseThrow(() -> new IllegalStateException("ADMIN role is not configured"));
-        UserAccount account = new UserAccount(UUID.randomUUID(), phone, adminRole);
+        Role role = roleRepository.findByCode(targetRole.name())
+                .orElseThrow(() -> new IllegalStateException(targetRole.name() + " role is not configured"));
+        UserAccount account = new UserAccount(UUID.randomUUID(), phone, role);
         UserAccount savedAccount = userAccountRepository.save(account);
         assignBranches(savedAccount.getId(), request.branchIds());
-        assignPermissions(savedAccount.getId(), request.permissions());
+        assignPermissions(savedAccount.getId(), requestedPermissions);
         adminDirectChatService.ensureDefaultAdminRooms(savedAccount.getId());
 
         AdminResponse response = adminMapper.toResponse(
                 savedAccount,
+                targetRole,
                 Set.copyOf(request.branchIds()),
-                Set.copyOf(request.permissions())
+                Set.copyOf(requestedPermissions)
         );
-        appendAudit(actorId, null, "ADMIN_CREATED", savedAccount.getId(), response);
-        appendAudit(
-                actorId,
-                null,
-                "ADMIN_PERMISSIONS_ASSIGNED",
-                savedAccount.getId(),
-                request.permissions()
-        );
+        appendAudit(actorId, null, targetRole == RoleCode.ADMIN ? "ADMIN_CREATED" : "RECEPTIONIST_CREATED", savedAccount.getId(), response);
+        if (!requestedPermissions.isEmpty()) {
+            appendAudit(
+                    actorId,
+                    null,
+                    "ADMIN_PERMISSIONS_ASSIGNED",
+                    savedAccount.getId(),
+                    requestedPermissions
+            );
+        }
         request.branchIds().forEach(branchId -> appendAudit(
                 actorId,
                 branchId,
-                "ADMIN_BRANCH_ACCESS_ASSIGNED",
+                targetRole == RoleCode.ADMIN
+                        ? "ADMIN_BRANCH_ACCESS_ASSIGNED"
+                        : "RECEPTIONIST_BRANCH_ACCESS_ASSIGNED",
                 savedAccount.getId(),
                 branchId
         ));

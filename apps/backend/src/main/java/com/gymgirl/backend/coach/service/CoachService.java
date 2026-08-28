@@ -9,6 +9,8 @@ import com.gymgirl.backend.auth.entity.Role;
 import com.gymgirl.backend.auth.entity.UserAccount;
 import com.gymgirl.backend.auth.repository.RoleRepository;
 import com.gymgirl.backend.auth.repository.UserAccountRepository;
+import com.gymgirl.backend.branch.entity.BranchOperationSettings;
+import com.gymgirl.backend.branch.repository.BranchOperationSettingsRepository;
 import com.gymgirl.backend.coach.dto.request.CreateCoachAvailabilityRequest;
 import com.gymgirl.backend.coach.dto.request.CreateCoachLeaveRequest;
 import com.gymgirl.backend.coach.dto.request.CreateCoachRequest;
@@ -24,14 +26,18 @@ import com.gymgirl.backend.coach.repository.CoachAvailabilityRepository;
 import com.gymgirl.backend.coach.repository.CoachLeaveRepository;
 import com.gymgirl.backend.coach.repository.CoachRepository;
 import com.gymgirl.backend.common.util.PhoneNormalizer;
+import com.gymgirl.backend.config.properties.BookingProperties;
 import com.gymgirl.backend.exception.AppException;
 import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.room.services.AdminDirectChatService;
 import com.gymgirl.backend.schedule.model.ClassSessionStatus;
 import com.gymgirl.backend.schedule.repository.ClassSessionRepository;
+import com.gymgirl.backend.schedule.service.ScheduleWeekLifecycle;
 import com.gymgirl.backend.schedule.service.ScheduleWeekService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -56,6 +62,8 @@ public class CoachService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final AdminDirectChatService adminDirectChatService;
+    private final BookingProperties bookingProperties;
+    private final BranchOperationSettingsRepository operationSettingsRepository;
 
     @Transactional
     public CoachResponse create(UUID actorId, CreateCoachRequest request) {
@@ -135,6 +143,7 @@ public class CoachService {
     ) {
         Coach coach = accessibleCoach(actorId, coachId, true);
         requireValidRange(request.startsAt(), request.endsAt());
+        requireInsideOpeningHours(coach.getBranchId(), request.startsAt(), request.endsAt());
         requireAvailabilityWindow(
                 actorId,
                 coach,
@@ -195,6 +204,7 @@ public class CoachService {
                 ));
         Coach coach = accessibleCoach(actorId, availability.getCoachId(), true);
         requireValidRange(request.startsAt(), request.endsAt());
+        requireInsideOpeningHours(coach.getBranchId(), request.startsAt(), request.endsAt());
         requireAvailabilityWindow(
                 actorId,
                 coach,
@@ -375,6 +385,26 @@ public class CoachService {
             throw new AppException(
                     ErrorCode.COACH_AVAILABILITY_OVERRIDE_REASON_REQUIRED
             );
+        }
+    }
+
+    private void requireInsideOpeningHours(UUID branchId, Instant startsAt, Instant endsAt) {
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.applyDefaultOpeningHours(
+                bookingProperties.openingStart(),
+                bookingProperties.openingEnd()
+        );
+        LocalTime openingStart = operationSettings.getOpeningStart();
+        LocalTime openingEnd = operationSettings.getOpeningEnd();
+        ZonedDateTime localStart = startsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
+        ZonedDateTime localEnd = endsAt.atZone(ScheduleWeekLifecycle.BUSINESS_ZONE);
+        if (!localStart.toLocalDate().equals(localEnd.toLocalDate())
+                || localStart.getMinute() != 0
+                || localEnd.getMinute() != 0
+                || localStart.toLocalTime().isBefore(openingStart)
+                || localEnd.toLocalTime().isAfter(openingEnd)) {
+            throw new AppException(ErrorCode.INVALID_TIME_RANGE);
         }
     }
 

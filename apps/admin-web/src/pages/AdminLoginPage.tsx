@@ -21,14 +21,14 @@ export function AdminLoginPage({ onAuthenticated }: { onAuthenticated: (session:
       const session = await backend.login(phone.trim(), passwordVisible ? password : null, deviceId);
       saveSession(session);
       const account = await backend.me();
-      if (!account.roles.includes('ADMIN')) {
+      if (!account.roles.includes('ADMIN') && !account.roles.includes('RECEPTIONIST')) {
         try {
           await backend.logout(session.refreshToken);
         } catch {
           // Không giữ phiên cục bộ nếu tài khoản không có quyền Admin.
         }
         saveSession(null);
-        setMessage('Số điện thoại này không có quyền quản trị Admin.');
+        setMessage('Số điện thoại này không có quyền vào hệ thống vận hành.');
         return;
       }
       if (session.passwordChangeRequired) {

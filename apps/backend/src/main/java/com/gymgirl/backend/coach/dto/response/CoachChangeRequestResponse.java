@@ -4,6 +4,7 @@ import com.gymgirl.backend.coach.model.CoachChangeRequestStatus;
 import com.gymgirl.backend.coach.model.CoachChangeRequestType;
 import com.gymgirl.backend.coach.model.EmploymentType;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record CoachChangeRequestResponse(
@@ -20,6 +21,7 @@ public record CoachChangeRequestResponse(
         UUID reviewedBy,
         Instant reviewedAt,
         String reviewReason,
-        Instant createdAt
+        Instant createdAt,
+        List<AffectedClassSessionResponse> affectedSessions
 ) {
 }

@@ -6,7 +6,7 @@ import { SearchInput, Select } from '../components/ui/FormField';
 import { PageHeader, Surface } from '../components/ui/PageHeader';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAdminStore } from '../store/AdminStore';
-import { packageMeta, timeSlots, type PackageType } from '../types/admin';
+import { buildTimeSlots, packageMeta, type PackageType } from '../types/admin';
 import { getRequiredCoachCount, isCoachAvailable } from '../utils/scheduling';
 import { formatOperationWeekRange } from '../utils/week';
 
@@ -24,11 +24,13 @@ export function PtAssignmentPage() {
     assignCoach,
     removeAssignment,
     publishSchedule,
+    settings,
   } = useAdminStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSlot = searchParams.get('slot');
   const initialType = searchParams.get('type') as PackageType | null;
   const initialDate = searchParams.get('date');
+  const timeSlots = useMemo(() => buildTimeSlots(settings.openHour, settings.closeHour), [settings.openHour, settings.closeHour]);
   const [date, setDate] = useState(operationWeek.some((item) => item.date === initialDate) ? initialDate! : operationWeek[0]?.date ?? '');
   const [slot, setSlot] = useState(timeSlots.includes(initialSlot ?? '') ? initialSlot! : '09:00');
   const [type, setType] = useState<PackageType>(initialType && types.includes(initialType) ? initialType : 'GROUP_1_5');
@@ -38,6 +40,9 @@ export function PtAssignmentPage() {
   const [publishing, setPublishing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [removingSessionId, setRemovingSessionId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!timeSlots.includes(slot)) setSlot(timeSlots[0] ?? '09:00');
+  }, [slot, timeSlots]);
 
   const handlePublish = async () => {
     if (publishing || scheduleStatus === 'PUBLISHED') return;

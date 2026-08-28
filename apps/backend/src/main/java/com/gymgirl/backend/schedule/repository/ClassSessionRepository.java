@@ -65,6 +65,13 @@ public interface ClassSessionRepository extends JpaRepository<ClassSession, UUID
             Instant startsAt
     );
 
+    List<ClassSession> findAllByCoachIdAndStatusInAndStartsAtLessThanAndEndsAtGreaterThanOrderByStartsAtAsc(
+            UUID coachId,
+            Collection<ClassSessionStatus> statuses,
+            Instant endsAt,
+            Instant startsAt
+    );
+
     long countByCoachIdAndStartsAtGreaterThanEqualAndStartsAtLessThan(
             UUID coachId,
             Instant startsAt,

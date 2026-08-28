@@ -14,9 +14,13 @@ public class AdminDirectChatService {
 
     private final UserAccountRepository userAccountRepository;
     private final RoomService roomService;
+    private static final java.util.List<String> SUPPORT_ROLE_CODES = java.util.List.of(
+            RoleCode.ADMIN.name(),
+            RoleCode.RECEPTIONIST.name()
+    );
 
     public void ensureDefaultAdminRooms(UUID userAccountId) {
-        userAccountRepository.findAllByRolesCodeAndStatus(RoleCode.ADMIN.name(), "ACTIVE")
+        userAccountRepository.findAllActiveByRoleCodes(SUPPORT_ROLE_CODES)
                 .stream()
                 .map(UserAccount::getId)
                 .filter(adminId -> !adminId.equals(userAccountId))
