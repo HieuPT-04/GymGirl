@@ -1,4 +1,4 @@
-FROM maven:3.9.9-eclipse-temurin-17 AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /workspace
 COPY pom.xml mvnw ./
@@ -7,9 +7,12 @@ RUN chmod +x mvnw
 COPY src src
 RUN ./mvnw -DskipTests package
 
-FROM eclipse-temurin:17-jre-jammy
+FROM eclipse-temurin:21-jre-jammy
 
-RUN groupadd --system gymgirl \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system gymgirl \
     && useradd --system --gid gymgirl --no-create-home gymgirl
 
 WORKDIR /app

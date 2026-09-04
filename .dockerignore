@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.vscode
+**/node_modules
+**/dist
+**/build
+**/target
+**/.env
+**/.env.*
+!/.env.docker.example
+**/*.log
+backups
+data
+Postman

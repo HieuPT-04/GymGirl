@@ -15,6 +15,7 @@ public record BranchOperationSettingsResponse(
         boolean publishAnytime,
         Integer publishDayOffset,
         LocalTime publishStartTime,
-        LocalTime publishEndTime
+        LocalTime publishEndTime,
+        long packageTransferFeeVnd
 ) {
 }

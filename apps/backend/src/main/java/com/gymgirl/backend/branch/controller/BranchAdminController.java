@@ -2,6 +2,7 @@ package com.gymgirl.backend.branch.controller;
 
 import com.gymgirl.backend.branch.dto.request.CreateBranchRequest;
 import com.gymgirl.backend.branch.dto.request.UpdateBranchOperationSettingsRequest;
+import com.gymgirl.backend.branch.dto.request.UpdatePackageTransferFeeRequest;
 import com.gymgirl.backend.branch.dto.response.BranchOperationSettingsResponse;
 import com.gymgirl.backend.branch.dto.response.BranchResponse;
 import com.gymgirl.backend.branch.service.BranchService;
@@ -14,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -66,6 +68,17 @@ public class BranchAdminController {
     ) {
         return ApiResponse.success(
                 branchService.updateOperationSettings(actorId(jwt), branchId, request)
+        );
+    }
+
+    @PatchMapping("/{branchId}/operation-settings/package-transfer-fee")
+    public ApiResponse<BranchOperationSettingsResponse> updatePackageTransferFee(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID branchId,
+            @Valid @RequestBody UpdatePackageTransferFeeRequest request
+    ) {
+        return ApiResponse.success(
+                branchService.updatePackageTransferFee(actorId(jwt), branchId, request)
         );
     }
 

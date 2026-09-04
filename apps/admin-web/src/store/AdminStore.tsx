@@ -59,7 +59,8 @@ type AdminStoreValue = {
   rejectAssessment: (id: string, reason: string) => Promise<boolean>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
-  updateOperationSettings: (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => Promise<boolean>;
+  updateOperationSettings: (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null; packageTransferFeeVnd?: number }) => Promise<boolean>;
+  updatePackageTransferFee: (packageTransferFeeVnd: number) => Promise<boolean>;
 };
 
 const AdminStore = createContext<AdminStoreValue | null>(null);
@@ -76,6 +77,7 @@ const defaultSettings: GymSettings = {
   publishDayOffset: -1,
   publishStartTime: '18:00',
   publishEndTime: '22:00',
+  packageTransferFeeVnd: 0,
 };
 const normalizeOpeningHours = (openingStart?: string | null, openingEnd?: string | null) => {
   const openHour = Number(openingStart?.slice(0, 2));
@@ -290,6 +292,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
           publishDayOffset: remoteSettings.publishDayOffset ?? -1,
           publishStartTime: remoteSettings.publishStartTime?.slice(0, 5) ?? null,
           publishEndTime: remoteSettings.publishEndTime?.slice(0, 5) ?? null,
+          packageTransferFeeVnd: remoteSettings.packageTransferFeeVnd ?? 0,
         });
         setAuditLogs(remoteAuditLogs.map(auditLogFromApi));
         setNotifications(remoteNotifications);
@@ -332,7 +335,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     const updated = await backend.markNotificationRead(id);
     setNotifications((items) => items.map((item) => item.id === id ? updated : item));
   };
-  const updateOperationSettings = async (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) => {
+  const updateOperationSettings = async (input: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null; packageTransferFeeVnd?: number }) => {
     if (!activeBranchId) {
       toast.error('Chưa tìm thấy chi nhánh đang vận hành');
       return false;
@@ -348,8 +351,27 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         publishDayOffset: updated.publishDayOffset ?? input.publishDayOffset,
         publishStartTime: updated.publishStartTime?.slice(0, 5) ?? input.publishStartTime,
         publishEndTime: updated.publishEndTime?.slice(0, 5) ?? input.publishEndTime,
+        packageTransferFeeVnd: updated.packageTransferFeeVnd ?? input.packageTransferFeeVnd ?? current.packageTransferFeeVnd,
       }));
       toast.success('Đã cập nhật cấu hình và đồng bộ giờ vận hành');
+      return true;
+    } catch (error) {
+      toast.error(apiErrorMessage(error));
+      return false;
+    }
+  };
+  const updatePackageTransferFee = async (packageTransferFeeVnd: number) => {
+    if (!activeBranchId) {
+      toast.error('Chưa chọn được chi nhánh để lưu phí pass gói.');
+      return false;
+    }
+    try {
+      const updated = await backend.updatePackageTransferFee(activeBranchId, packageTransferFeeVnd);
+      setSettings((current) => ({
+        ...current,
+        packageTransferFeeVnd: updated.packageTransferFeeVnd,
+      }));
+      toast.success('Đã lưu phí pass gói');
       return true;
     } catch (error) {
       toast.error(apiErrorMessage(error));
@@ -911,7 +933,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unreadNotificationCount = notifications.filter((item) => !item.readAt).length;
-  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, reassignClassCoach, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead, updateOperationSettings }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, activeBranchId]);
+  const value = useMemo<AdminStoreValue>(() => ({ customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, addCustomer, addCoach, updateCoach, purchaseNextPackage, setCustomerStatus, setPackageStatus, reviewCoachChangeRequest, reassignClassCoach, assignCoach, removeAssignment, reopenClassSession, createSupplementalClass, publishSchedule, assignAssessmentCoach, approveAssessment, rejectAssessment, refreshNotifications, markNotificationRead, updateOperationSettings, updatePackageTransferFee }), [customers, packages, coaches, scheduleRequests, coachChangeRequests, bookings, assignments, bookingDemands, assessments, payments, auditLogs, notifications, unreadNotificationCount, settings, scheduleStatus, operationWeek, demandScheduleWeekId, scheduleWeekViews, activeBranchId]);
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#faf7f5] p-5">

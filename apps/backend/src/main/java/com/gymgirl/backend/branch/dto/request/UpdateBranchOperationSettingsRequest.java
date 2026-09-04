@@ -10,6 +10,7 @@ public record UpdateBranchOperationSettingsRequest(
         boolean publishAnytime,
         @Min(-7) @Max(0) Integer publishDayOffset,
         LocalTime publishStartTime,
-        LocalTime publishEndTime
+        LocalTime publishEndTime,
+        @Min(0) Long packageTransferFeeVnd
 ) {
 }

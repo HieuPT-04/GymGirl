@@ -39,6 +39,9 @@ public class BranchOperationSettings {
     @Column(name = "publish_anytime", nullable = false)
     boolean publishAnytime;
 
+    @Column(name = "package_transfer_fee_vnd", nullable = false)
+    long packageTransferFeeVnd;
+
     @Column(name = "updated_at", nullable = false)
     Instant updatedAt;
 
@@ -50,6 +53,7 @@ public class BranchOperationSettings {
         this.openingStart = LocalTime.of(5, 0);
         this.openingEnd = LocalTime.of(22, 0);
         this.publishAnytime = false;
+        this.packageTransferFeeVnd = 0;
         this.updatedAt = Instant.now();
     }
 
@@ -87,6 +91,11 @@ public class BranchOperationSettings {
         this.publishDayOffset = anytime ? null : dayOffset;
         this.publishStartTime = anytime ? null : startTime;
         this.publishEndTime = anytime ? null : endTime;
+        this.updatedAt = now;
+    }
+
+    public void updatePackageTransferFee(long feeVnd, Instant now) {
+        this.packageTransferFeeVnd = Math.max(0, feeVnd);
         this.updatedAt = now;
     }
 }

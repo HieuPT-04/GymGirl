@@ -6,6 +6,7 @@ apps/backend/target/
 .DS_Store
 .env
 .env.*
+!.env.docker.example
 *.log
 
 data/

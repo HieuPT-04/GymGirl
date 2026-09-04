@@ -56,6 +56,7 @@ export type GymSettings = {
   publishDayOffset: number | null;
   publishStartTime: string | null;
   publishEndTime: string | null;
+  packageTransferFeeVnd: number;
 };
 
 export const packageMeta: Record<PackageType, { name: string; shortName: string; capacity: number; listPrice: number }> = {

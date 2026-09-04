@@ -28,6 +28,16 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
     Optional<Customer> findByUserAccountId(UUID userAccountId);
 
+    @EntityGraph(attributePaths = {"userAccount", "healthProfile"})
+    @Query("""
+            SELECT customer
+            FROM Customer customer
+            WHERE customer.userAccount.normalizedPhone = :normalizedPhone
+            """)
+    Optional<Customer> findByNormalizedPhone(
+            @Param("normalizedPhone") String normalizedPhone
+    );
+
     @Query("""
             SELECT customer.userAccount.id
             FROM Customer customer

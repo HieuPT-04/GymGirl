@@ -394,6 +394,15 @@ export type BackendOperationSettings = {
   publishDayOffset: number | null;
   publishStartTime: string | null;
   publishEndTime: string | null;
+  packageTransferFeeVnd: number;
+};
+export type BackendAdminAccount = {
+  id: string;
+  phone: string;
+  role: 'ADMIN' | 'RECEPTIONIST';
+  branchIds: string[];
+  permissions: string[];
+  status: string;
 };
 export type BackendCustomer = {
   id: string;
@@ -569,16 +578,22 @@ export const backend = {
       api.post('/admin/branches', payload),
     ),
   createAdmin: (payload: { phone: string; role?: 'ADMIN' | 'RECEPTIONIST'; branchIds: string[]; permissions: Array<'MANAGE_BRANCHES' | 'MANAGE_ADMINS' | 'VIEW_ALL_BRANCHES'> }) =>
-    unwrap<{ id: string; phone: string; role: 'ADMIN' | 'RECEPTIONIST'; branchIds: string[]; permissions: string[]; status: string }>(
+    unwrap<BackendAdminAccount>(
       api.post('/admin/accounts', payload),
     ),
+  adminAccounts: (role?: 'ADMIN' | 'RECEPTIONIST') =>
+    unwrap<BackendAdminAccount[]>(api.get('/admin/accounts', { params: role ? { role } : {} })),
   operationSettings: (branchId: string) =>
     unwrap<BackendOperationSettings>(
       api.get(`/admin/branches/${branchId}/operation-settings`),
     ),
-  updateOperationSettings: (branchId: string, payload: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null }) =>
+  updateOperationSettings: (branchId: string, payload: { openingStart: string; openingEnd: string; publishAnytime: boolean; publishDayOffset: number | null; publishStartTime: string | null; publishEndTime: string | null; packageTransferFeeVnd?: number }) =>
     unwrap<BackendOperationSettings>(
       api.put(`/admin/branches/${branchId}/operation-settings`, payload),
+    ),
+  updatePackageTransferFee: (branchId: string, packageTransferFeeVnd: number) =>
+    unwrap<BackendOperationSettings>(
+      api.patch(`/admin/branches/${branchId}/operation-settings/package-transfer-fee`, { packageTransferFeeVnd }),
     ),
   customers: (branchId: string, query = '', page = 0, size = 100) =>
     unwrap<BackendPage<BackendCustomer>>(
@@ -602,6 +617,10 @@ export const backend = {
   updateCustomerPackageStatus: (customerPackageId: string, status: 'ACTIVE' | 'PAUSED', reason: string) =>
     unwrap<{ id: string; status: string }>(
       api.patch(`/customer-packages/${customerPackageId}/status`, { status, reason }),
+    ),
+  transferCustomerPackage: (customerPackageId: string, payload: { targetCustomerId?: string; targetPhone?: string; targetFullName?: string; feeVnd: number; paymentMethod: 'CASH' | 'BANK_TRANSFER'; paymentReference?: string; note: string }) =>
+    unwrap<BackendCustomerPackage>(
+      api.post(`/customer-packages/${customerPackageId}/transfer`, payload),
     ),
   createCustomerPackage: (customerId: string, idempotencyKey: string, payload: { packagePlanId: string; amountVnd: number; paymentMethod: 'CASH' | 'BANK_TRANSFER'; paymentReference?: string; initialMeasurement: Record<string, number | null>; goal: { note: string } }) =>
     unwrap<BackendCustomerPackage>(api.post(`/customers/${customerId}/packages`, payload, { headers: { 'Idempotency-Key': idempotencyKey } })),

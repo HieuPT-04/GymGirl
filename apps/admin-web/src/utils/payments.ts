@@ -4,6 +4,16 @@ export function canUsePackage(item: CustomerPackage) {
   return item.status === 'ACTIVE';
 }
 
+export function packageUsageSummary(item?: CustomerPackage) {
+  const total = Math.max(0, item?.totalSessions ?? 0);
+  const completed = Math.max(0, item?.completedSessions ?? 0);
+  const reserved = Math.max(0, item?.reservedSessions ?? 0);
+  const remaining = Math.max(0, total - completed);
+  const available = item && canUsePackage(item) ? Math.max(0, remaining - reserved) : 0;
+  const progress = total ? Math.min(100, (completed / total) * 100) : 0;
+  return { total, completed, reserved, remaining, available, progress };
+}
+
 export function paymentDateNumber(value: string) {
   const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (iso) return Number(`${iso[1]}${iso[2]}${iso[3]}`);

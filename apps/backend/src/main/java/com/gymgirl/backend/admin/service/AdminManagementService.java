@@ -109,6 +109,23 @@ public class AdminManagementService {
         return response;
     }
 
+    @Transactional(readOnly = true)
+    public List<AdminResponse> list(UUID actorId, RoleCode role) {
+        accessControlService.requirePermission(actorId, PermissionCode.MANAGE_ADMINS);
+        RoleCode targetRole = role == null ? RoleCode.ADMIN : role;
+        if (targetRole != RoleCode.ADMIN && targetRole != RoleCode.RECEPTIONIST) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        return userAccountRepository.findAllByRolesCodeAndStatus(targetRole.name(), "ACTIVE").stream()
+                .map(account -> adminMapper.toResponse(
+                        account,
+                        targetRole,
+                        Set.copyOf(adminBranchAccessRepository.findActiveBranchIdsByAdminId(account.getId())),
+                        Set.of()
+                ))
+                .toList();
+    }
+
     private void requireAssignablePermissions(
             UUID actorId,
             Set<PermissionCode> requestedPermissions

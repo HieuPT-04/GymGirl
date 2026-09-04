@@ -6,11 +6,16 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gymgirl.backend.access.service.AccessControlService;
 import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
+import com.gymgirl.backend.auth.entity.Role;
+import com.gymgirl.backend.auth.entity.UserAccount;
+import com.gymgirl.backend.auth.repository.RoleRepository;
+import com.gymgirl.backend.auth.repository.UserAccountRepository;
 import com.gymgirl.backend.booking.model.BookingStatus;
 import com.gymgirl.backend.booking.repository.BookingRepository;
 import com.gymgirl.backend.catalog.entity.PackagePlan;
 import com.gymgirl.backend.catalog.model.PackagePlanStatus;
 import com.gymgirl.backend.catalog.repository.PackagePlanRepository;
+import com.gymgirl.backend.common.util.PhoneNormalizer;
 import com.gymgirl.backend.customer.entity.Customer;
 import com.gymgirl.backend.customer.model.CustomerStatus;
 import com.gymgirl.backend.customer.repository.CustomerRepository;
@@ -19,10 +24,13 @@ import com.gymgirl.backend.exception.ErrorCode;
 import com.gymgirl.backend.membership.dto.request.CreateCustomerPackageRequest;
 import com.gymgirl.backend.membership.dto.request.InitialMeasurementRequest;
 import com.gymgirl.backend.membership.dto.request.TrainingGoalRequest;
+import com.gymgirl.backend.membership.dto.request.TransferCustomerPackageRequest;
 import com.gymgirl.backend.membership.dto.response.CustomerPackageResponse;
 import com.gymgirl.backend.membership.entity.CustomerPackage;
+import com.gymgirl.backend.membership.entity.PackageTransfer;
 import com.gymgirl.backend.membership.mapper.CustomerPackageMapper;
 import com.gymgirl.backend.membership.model.CustomerPackageStatus;
+import com.gymgirl.backend.membership.repository.PackageTransferRepository;
 import com.gymgirl.backend.membership.repository.CustomerPackageRepository;
 import com.gymgirl.backend.notification.service.UserNotificationService;
 import java.nio.charset.StandardCharsets;
@@ -51,8 +59,11 @@ public class CustomerPackageService {
             );
 
     private final CustomerPackageRepository customerPackageRepository;
+    private final PackageTransferRepository packageTransferRepository;
     private final BookingRepository bookingRepository;
     private final CustomerRepository customerRepository;
+    private final UserAccountRepository userAccountRepository;
+    private final RoleRepository roleRepository;
     private final PackagePlanRepository packagePlanRepository;
     private final AccessControlService accessControlService;
     private final CustomerPackageMapper customerPackageMapper;
@@ -241,6 +252,110 @@ public class CustomerPackageService {
         return response;
     }
 
+    @Transactional
+    public CustomerPackageResponse transfer(
+            UUID actorId,
+            UUID customerPackageId,
+            TransferCustomerPackageRequest request
+    ) {
+        CustomerPackage customerPackage = customerPackageRepository
+                .findByIdForUpdate(customerPackageId)
+                .orElseThrow(() -> new AppException(
+                        ErrorCode.CUSTOMER_PACKAGE_NOT_FOUND
+                ));
+        accessControlService.requireAdminBranchAccess(
+                actorId,
+                customerPackage.getBranchId()
+        );
+        if (bookingRepository.existsByCustomerPackageIdAndStatusIn(
+                customerPackageId,
+                EnumSet.of(
+                        BookingStatus.REGISTERED,
+                        BookingStatus.ASSIGNED,
+                        BookingStatus.CHECKED_IN
+                )
+        )) {
+            throw new AppException(ErrorCode.CUSTOMER_PACKAGE_HAS_ACTIVE_BOOKINGS);
+        }
+        Customer fromCustomer = customerRepository
+                .findById(customerPackage.getCustomerId())
+                .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
+        Customer toCustomer = resolveTransferTarget(
+                customerPackage.getBranchId(),
+                request
+        );
+        if (fromCustomer.getId().equals(toCustomer.getId())) {
+            throw new AppException(
+                    ErrorCode.CUSTOMER_PACKAGE_TRANSFER_SELF_NOT_ALLOWED
+            );
+        }
+        Instant now = clock.instant();
+        CustomerPackage targetCurrentPackage = customerPackageRepository
+                .findFirstByCustomerIdAndStatusInOrderByUpdatedAtDesc(
+                        toCustomer.getId(),
+                        CURRENT_STATUSES
+                )
+                .orElse(null);
+        CustomerPackage responsePackage = customerPackage;
+        try {
+            if (targetCurrentPackage == null) {
+                customerPackage.transferTo(toCustomer.getId(), now);
+            } else {
+                if (!targetCurrentPackage.getPlanCode().equals(customerPackage.getPlanCode())) {
+                    throw new AppException(
+                            ErrorCode.CUSTOMER_PACKAGE_TRANSFER_PLAN_MISMATCH
+                    );
+                }
+                targetCurrentPackage.addTransferredSessions(
+                        customerPackage.getRemainingSessions(),
+                        now
+                );
+                customerPackage.markTransferredOut(now);
+                responsePackage = targetCurrentPackage;
+            }
+        } catch (IllegalStateException exception) {
+            throw new AppException(
+                    ErrorCode.CUSTOMER_PACKAGE_TRANSFER_NOT_ALLOWED
+            );
+        }
+        packageTransferRepository.save(new PackageTransfer(
+                UUID.randomUUID(),
+                customerPackage.getId(),
+                fromCustomer.getId(),
+                toCustomer.getId(),
+                customerPackage.getBranchId(),
+                request.feeVnd(),
+                request.paymentMethod(),
+                normalizeOptional(request.paymentReference()),
+                request.note().trim(),
+                actorId,
+                now
+        ));
+        CustomerPackageResponse response =
+                customerPackageMapper.toResponse(responsePackage);
+        ObjectNode after = objectMapper.createObjectNode()
+                .put("fromCustomerId", fromCustomer.getId().toString())
+                .put("toCustomerId", toCustomer.getId().toString())
+                .put("targetCustomerPackageId", responsePackage.getId().toString())
+                .put("mergedIntoExistingPackage", targetCurrentPackage != null)
+                .put("feeVnd", request.feeVnd())
+                .put("paymentMethod", request.paymentMethod().name())
+                .put("transferredSessions", customerPackage.getRemainingSessions());
+        auditLogService.append(new AuditEvent(
+                actorId,
+                customerPackage.getBranchId(),
+                "CUSTOMER_PACKAGE_TRANSFERRED",
+                "CustomerPackage",
+                customerPackageId.toString(),
+                objectMapper.createObjectNode()
+                        .put("customerId", fromCustomer.getId().toString()),
+                after,
+                request.note().trim()
+        ));
+        notifyPackageTransferred(fromCustomer, toCustomer, customerPackage);
+        return response;
+    }
+
     private void requireGoal(TrainingGoalRequest goal) {
         if (goal.targetWeightKg() == null
                 && goal.targetBodyFatPercentage() == null
@@ -350,6 +465,83 @@ public class CustomerPackageService {
                 "CUSTOMER_PACKAGE",
                 customerPackage.getId().toString()
         );
+    }
+
+    private Customer resolveTransferTarget(
+            UUID branchId,
+            TransferCustomerPackageRequest request
+    ) {
+        if (request.targetCustomerId() != null) {
+            Customer customer = customerRepository.findByIdForUpdate(request.targetCustomerId())
+                    .orElseThrow(() -> new AppException(ErrorCode.CUSTOMER_NOT_FOUND));
+            if (!customer.getHomeBranchId().equals(branchId)
+                    || customer.getStatus() != CustomerStatus.ACTIVE) {
+                throw new AppException(ErrorCode.CUSTOMER_INACTIVE);
+            }
+            return customer;
+        }
+        if (!StringUtils.hasText(request.targetPhone())
+                || !StringUtils.hasText(request.targetFullName())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+        String normalizedPhone =
+                PhoneNormalizer.normalizeVietnamesePhone(request.targetPhone());
+        Customer existing = customerRepository.findByNormalizedPhone(normalizedPhone)
+                .orElse(null);
+        if (existing != null) {
+            if (!existing.getHomeBranchId().equals(branchId)
+                    || existing.getStatus() != CustomerStatus.ACTIVE) {
+                throw new AppException(ErrorCode.CUSTOMER_INACTIVE);
+            }
+            return existing;
+        }
+        Role userRole = roleRepository.findByCode("USER")
+                .orElseThrow(() -> new IllegalStateException("USER role is not configured"));
+        UserAccount account = userAccountRepository.save(new UserAccount(
+                UUID.randomUUID(),
+                normalizedPhone,
+                userRole
+        ));
+        Customer customer = new Customer(
+                UUID.randomUUID(),
+                account,
+                branchId,
+                request.targetFullName().trim(),
+                null,
+                null,
+                null,
+                null,
+                "Tạo tự động khi nhận pass gói",
+                clock.instant()
+        );
+        return customerRepository.save(customer);
+    }
+
+    private void notifyPackageTransferred(
+            Customer fromCustomer,
+            Customer toCustomer,
+            CustomerPackage customerPackage
+    ) {
+        customerRepository.findUserAccountIdByCustomerId(fromCustomer.getId())
+                .ifPresent(userAccountId -> notificationService.createIfAbsent(
+                        userAccountId,
+                        customerPackage.getBranchId(),
+                        "PACKAGE_TRANSFERRED_OUT",
+                        "Gói tập đã được pass",
+                        "Gói tập của bạn đã được chuyển cho người nhận mới.",
+                        "CUSTOMER_PACKAGE",
+                        customerPackage.getId().toString()
+                ));
+        customerRepository.findUserAccountIdByCustomerId(toCustomer.getId())
+                .ifPresent(userAccountId -> notificationService.createIfAbsent(
+                        userAccountId,
+                        customerPackage.getBranchId(),
+                        "PACKAGE_TRANSFERRED_IN",
+                        "Bạn đã nhận gói tập",
+                        "Gói tập được pass đã được kích hoạt trên tài khoản của bạn.",
+                        "CUSTOMER_PACKAGE",
+                        customerPackage.getId().toString()
+                ));
     }
 
     private String fingerprint(

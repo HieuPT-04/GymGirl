@@ -9,6 +9,7 @@ import com.gymgirl.backend.audit.model.AuditEvent;
 import com.gymgirl.backend.audit.service.AuditLogService;
 import com.gymgirl.backend.branch.dto.request.CreateBranchRequest;
 import com.gymgirl.backend.branch.dto.request.UpdateBranchOperationSettingsRequest;
+import com.gymgirl.backend.branch.dto.request.UpdatePackageTransferFeeRequest;
 import com.gymgirl.backend.branch.dto.response.BranchOperationSettingsResponse;
 import com.gymgirl.backend.branch.dto.response.BranchResponse;
 import com.gymgirl.backend.branch.entity.BranchOperationSettings;
@@ -118,7 +119,8 @@ public class BranchService {
                 operationSettings.isPublishAnytime(),
                 operationSettings.getPublishDayOffset(),
                 operationSettings.getPublishStartTime(),
-                operationSettings.getPublishEndTime()
+                operationSettings.getPublishEndTime(),
+                operationSettings.getPackageTransferFeeVnd()
         );
     }
 
@@ -170,6 +172,29 @@ public class BranchService {
                 request.publishEndTime(),
                 clock.instant()
         );
+        operationSettings.updatePackageTransferFee(
+                request.packageTransferFeeVnd() == null
+                        ? operationSettings.getPackageTransferFeeVnd()
+                        : request.packageTransferFeeVnd(),
+                clock.instant()
+        );
+        operationSettingsRepository.save(operationSettings);
+        return operationSettings(actorId, branchId);
+    }
+
+    @Transactional
+    public BranchOperationSettingsResponse updatePackageTransferFee(
+            UUID actorId,
+            UUID branchId,
+            UpdatePackageTransferFeeRequest request
+    ) {
+        accessControlService.requireAdminBranchAccess(actorId, branchId);
+        if (!gymBranchRepository.existsById(branchId)) {
+            throw new AppException(ErrorCode.BRANCH_NOT_FOUND);
+        }
+        BranchOperationSettings operationSettings = operationSettingsRepository.findById(branchId)
+                .orElseGet(() -> new BranchOperationSettings(branchId));
+        operationSettings.updatePackageTransferFee(request.packageTransferFeeVnd(), clock.instant());
         operationSettingsRepository.save(operationSettings);
         return operationSettings(actorId, branchId);
     }

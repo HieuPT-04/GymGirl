@@ -5,20 +5,21 @@ import { toast } from 'sonner';
 import { Button } from '../components/ui/Button';
 import { Field, Input } from '../components/ui/FormField';
 import { Surface } from '../components/ui/PageHeader';
-import { apiErrorMessage, backend } from '../services/api';
+import { apiErrorMessage, backend, type BackendAdminAccount } from '../services/api';
 import { useAdminStore } from '../store/AdminStore';
 import { CoachesPage } from './CoachesPage';
 import { CustomersPage } from './CustomersPage';
 
 type PeopleView = 'customers' | 'coaches' | 'receptionists';
 
-export function PeoplePage() {
+export function PeoplePage({ roles = [] }: { roles?: string[] }) {
   const { customers, coaches } = useAdminStore();
   const [searchParams, setSearchParams] = useSearchParams();
+  const canManageReceptionists = roles.includes('ADMIN');
   const rawView = searchParams.get('view');
   const activeView: PeopleView = rawView === 'coaches'
     ? 'coaches'
-    : rawView === 'receptionists'
+    : rawView === 'receptionists' && canManageReceptionists
       ? 'receptionists'
       : 'customers';
 
@@ -43,14 +44,14 @@ export function PeoplePage() {
       count: coaches.length,
       icon: Dumbbell,
     },
-    {
+    canManageReceptionists ? {
       id: 'receptionists' as const,
       label: 'Lễ tân',
       description: 'Nhân sự quầy và chăm sóc khách',
       count: null,
       icon: UserRoundCheck,
-    },
-  ];
+    } : null,
+  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   return <div className="space-y-4">
     <Surface className="p-2">
@@ -88,32 +89,41 @@ export function PeoplePage() {
 
 function ReceptionistsPage() {
   const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string; status: string }>>([]);
+  const [receptionists, setReceptionists] = useState<BackendAdminAccount[]>([]);
   const [phone, setPhone] = useState('');
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const [loadingBranches, setLoadingBranches] = useState(true);
+  const [loadingReceptionists, setLoadingReceptionists] = useState(true);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     setLoadingBranches(true);
-    backend.branches()
-      .then((items) => {
-        setBranches(items);
-        if (items.length === 1) setBranchIds([items[0].id]);
-      })
-      .catch((error) => toast.error(apiErrorMessage(error)))
-      .finally(() => setLoadingBranches(false));
+    setLoadingReceptionists(true);
+    void Promise.all([
+      backend.branches(),
+      backend.adminAccounts('RECEPTIONIST'),
+    ]).then(([branchItems, receptionistItems]) => {
+      setBranches(branchItems);
+      setReceptionists(receptionistItems);
+      if (branchItems.length === 1) setBranchIds([branchItems[0].id]);
+    }).catch((error) => toast.error(apiErrorMessage(error)))
+      .finally(() => {
+        setLoadingBranches(false);
+        setLoadingReceptionists(false);
+      });
   }, []);
 
   const createReceptionist = async () => {
     if (phone.replace(/\D/g, '').length < 9 || branchIds.length === 0) return;
     setCreating(true);
     try {
-      await backend.createAdmin({
+      const created = await backend.createAdmin({
         phone: phone.trim(),
         role: 'RECEPTIONIST',
         branchIds,
         permissions: [],
       });
+      setReceptionists((items) => [created, ...items.filter((item) => item.id !== created.id)]);
       setPhone('');
       setBranchIds(branches.length === 1 ? [branches[0].id] : []);
       toast.success('Đã tạo tài khoản Lễ tân');
@@ -159,6 +169,27 @@ function ReceptionistsPage() {
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-5 text-sm leading-6 text-emerald-900">
         <strong className="block text-[13px]">Quyền sau khi tạo</strong>
         <p className="mt-2">Tài khoản lễ tân có thể đăng nhập web vận hành, xem và thao tác dữ liệu theo chi nhánh được gán. Các quyền nhạy cảm như tạo chi nhánh hoặc cấp Admin vẫn chỉ dành cho Admin có quyền hệ thống.</p>
+      </div>
+    </div>
+    <div className="border-t px-5 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h4 className="font-extrabold">Lễ tân đã tạo</h4>
+          <p className="mt-1 text-xs text-[#897c81]">Danh sách tài khoản lễ tân đang hoạt động theo chi nhánh.</p>
+        </div>
+        <span className="rounded-xl bg-[#f5efec] px-3 py-2 text-[11px] font-extrabold text-[#76696e]">{receptionists.length} tài khoản</span>
+      </div>
+      <div className="mt-4 overflow-hidden rounded-2xl border border-[#eadfda]">
+        {loadingReceptionists ? <div className="bg-white px-4 py-8 text-center text-sm font-semibold text-[#817479]">Đang tải danh sách lễ tân...</div> : receptionists.length ? receptionists.map((item) => {
+          const assignedBranches = branches.filter((branch) => item.branchIds.includes(branch.id));
+          return <div className="flex flex-col gap-2 border-b bg-white px-4 py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between" key={item.id}>
+            <div>
+              <strong className="text-sm">{item.phone}</strong>
+              <p className="mt-1 text-[11px] text-[#887b80]">{assignedBranches.length ? assignedBranches.map((branch) => branch.name).join(', ') : 'Chưa gán chi nhánh'}</p>
+            </div>
+            <span className="w-fit rounded-full bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold text-emerald-700">{item.status}</span>
+          </div>;
+        }) : <div className="bg-white px-4 py-8 text-center text-sm font-semibold text-[#817479]">Chưa có tài khoản lễ tân nào.</div>}
       </div>
     </div>
   </Surface>;

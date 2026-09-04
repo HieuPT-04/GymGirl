@@ -257,6 +257,41 @@ public class CustomerPackage {
         updatedAt = now;
     }
 
+    public void transferTo(UUID nextCustomerId, Instant now) {
+        if (status != CustomerPackageStatus.ACTIVE
+                && status != CustomerPackageStatus.PAUSED) {
+            throw new IllegalStateException("Package cannot be transferred");
+        }
+        if (completedSessions >= totalSessions) {
+            throw new IllegalStateException("Package has no remaining sessions");
+        }
+        customerId = nextCustomerId;
+        status = CustomerPackageStatus.ACTIVE;
+        updatedAt = now;
+    }
+
+    public void addTransferredSessions(int sessions, Instant now) {
+        if (status != CustomerPackageStatus.ACTIVE
+                && status != CustomerPackageStatus.PAUSED) {
+            throw new IllegalStateException("Package cannot receive sessions");
+        }
+        if (sessions <= 0) {
+            throw new IllegalStateException("Transferred sessions must be positive");
+        }
+        totalSessions += sessions;
+        status = CustomerPackageStatus.ACTIVE;
+        updatedAt = now;
+    }
+
+    public void markTransferredOut(Instant now) {
+        if (status != CustomerPackageStatus.ACTIVE
+                && status != CustomerPackageStatus.PAUSED) {
+            throw new IllegalStateException("Package cannot be transferred out");
+        }
+        status = CustomerPackageStatus.CANCELLED;
+        updatedAt = now;
+    }
+
     private PackageMeasurement measurement(MeasurementType type) {
         return measurements.stream()
                 .filter(item -> item.getMeasurementType() == type)

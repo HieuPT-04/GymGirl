@@ -37,6 +37,12 @@ public interface CustomerPackageRepository
             Collection<CustomerPackageStatus> statuses
     );
 
+    @EntityGraph(attributePaths = {"payment", "measurements", "goal"})
+    Optional<CustomerPackage> findFirstByCustomerIdAndStatusInOrderByUpdatedAtDesc(
+            UUID customerId,
+            Collection<CustomerPackageStatus> statuses
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT customerPackage
